@@ -1,5 +1,6 @@
-# WolfDex Market and Token Detail
+# WolfDex Recovery and Security
 
-- [ ] Move Market immediately beside Home in the main navigation.
-- [ ] Finish and verify the pending mobile token-detail, swap-cache refresh, and shared cache behavior.
-- [ ] Update the BNB cache snapshot and verify Market and token detail display it.
+- [ ] Diagnose and fix Market and Ecosystem errors; restore saved dApps and created-token logos.
+- [ ] Finish and verify the token detail experience across mobile and desktop.
+- [ ] Verify shared market-cache behavior and update the BNB snapshot when the database is available.
+- [ ] Resolve the remaining AI-access and token-logo upload security findings after the access-flow decision is confirmed.
