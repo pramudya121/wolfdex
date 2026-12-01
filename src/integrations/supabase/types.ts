@@ -20,6 +20,7 @@ export type Database = {
           created_at: string
           label: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           created_at?: string
@@ -43,6 +44,7 @@ export type Database = {
           updated_at: string
           wallet_address: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           domain_name: string
@@ -77,6 +79,7 @@ export type Database = {
           updated_at: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -112,6 +115,7 @@ export type Database = {
           symbol: string
           verified: boolean
         }
+        ComputedFields: never
         Insert: {
           address: string
           created_at?: string
@@ -145,6 +149,7 @@ export type Database = {
           token_address: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           change_24h?: number
           liquidity?: number
