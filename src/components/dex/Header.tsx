@@ -3,7 +3,7 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import wolfLogo from '@/assets/wolf-logo.png';
-import type { WalletType } from '@/hooks/useWallet';
+import { getWalletProvider, type WalletType } from '@/hooks/useWallet';
 import { usePrimaryDomain } from '@/hooks/usePrimaryDomain';
 import { DNS_TLD } from '@/config/contracts';
 import { useAggregatorOwner } from '@/hooks/useAggregator';
@@ -25,11 +25,11 @@ const NAV_ITEMS = [
   { path: '/docs', label: 'Docs' },
 ] as const;
 
-const WALLETS: { type: WalletType; name: string; icon: string; badge: string }[] = [
-  { type: 'rabby', name: 'Rabby Wallet', icon: 'https://rabby.io/assets/images/logo-128.png', badge: 'Installed' },
-  { type: 'metamask', name: 'MetaMask', icon: 'https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg', badge: 'Installed' },
-  { type: 'okx', name: 'OKX Wallet', icon: 'https://www.okx.com/cdn/assets/imgs/239/9CC4DC1572DCAFAE.png', badge: 'Popular' },
-  { type: 'bitget', name: 'Bitget Wallet', icon: 'https://img.bitgetimg.com/multiLang/web/8a4cd2c9b8b9b1c0a2f0e2c8b8b9b1c0.png', badge: 'Popular' },
+const WALLETS: { type: WalletType; name: string; icon: string }[] = [
+  { type: 'rabby', name: 'Rabby Wallet', icon: 'https://rabby.io/assets/images/logo-128.png' },
+  { type: 'metamask', name: 'MetaMask', icon: 'https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg' },
+  { type: 'okx', name: 'OKX Wallet', icon: 'https://www.okx.com/cdn/assets/imgs/239/9CC4DC1572DCAFAE.png' },
+  { type: 'bitget', name: 'Bitget Wallet', icon: 'https://img.bitgetimg.com/multiLang/web/8a4cd2c9b8b9b1c0a2f0e2c8b8b9b1c0.png' },
 ];
 
 interface HeaderProps {
@@ -46,6 +46,7 @@ export default function Header({ address, balance, isConnected, isConnecting = f
   const [showWallet, setShowWallet] = useState(false);
   const [pendingWallet, setPendingWallet] = useState<WalletType | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
+  const [installedWalletTypes, setInstalledWalletTypes] = useState<WalletType[]>([]);
 
   const shortAddr = address ? `${address.slice(0, 6)}...${address.slice(-4)}` : '';
   const primaryLabel = usePrimaryDomain(address);
@@ -53,8 +54,12 @@ export default function Header({ address, balance, isConnected, isConnecting = f
   const walletLabel = primaryDomain || shortAddr;
   const { isOwner } = useAggregatorOwner(address);
   const navItems = isOwner ? [...NAV_ITEMS, { path: '/admin' as const, label: 'Admin' }] : NAV_ITEMS;
-  const installedWallets = WALLETS.filter(wallet => wallet.badge === 'Installed');
-  const popularWallets = WALLETS.filter(wallet => wallet.badge === 'Popular');
+  const installedWallets = WALLETS.filter(wallet => installedWalletTypes.includes(wallet.type));
+  const popularWallets = WALLETS.filter(wallet => !installedWalletTypes.includes(wallet.type));
+
+  useEffect(() => {
+    setInstalledWalletTypes(WALLETS.filter(wallet => getWalletProvider(wallet.type)).map(wallet => wallet.type));
+  }, []);
 
   useEffect(() => {
     const open = () => setShowWallet(true);
@@ -303,10 +308,16 @@ export default function Header({ address, balance, isConnected, isConnecting = f
                     </div>
 
                     <div className="space-y-5">
-                      <div>
-                        <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-wolf-pink">Installed</div>
-                        <WalletList items={installedWallets} />
-                      </div>
+                      {installedWallets.length > 0 ? (
+                        <div>
+                          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-wolf-pink">Detected in this browser</div>
+                          <WalletList items={installedWallets} />
+                        </div>
+                      ) : (
+                        <p className="rounded-xl border border-wolf-border/30 bg-wolf-surface/40 px-3 py-3 text-sm leading-6 text-muted-foreground">
+                          No wallet extension detected. Install or enable an EVM wallet in this browser to connect.
+                        </p>
+                      )}
                       <div>
                         <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Popular</div>
                         <WalletList items={popularWallets} />
@@ -342,12 +353,14 @@ export default function Header({ address, balance, isConnected, isConnecting = f
                     </div>
 
                     <div className="mt-8 flex flex-wrap items-center gap-3">
-                      <button
-                        onClick={() => handleConnect(installedWallets[0]?.type || WALLETS[0].type)}
-                        className="wolf-btn-primary rounded-2xl px-5 py-3 text-sm font-bold"
-                      >
-                        Connect recommended wallet
-                      </button>
+                      {installedWallets.length > 0 && (
+                        <button
+                          onClick={() => handleConnect(installedWallets[0].type)}
+                          className="wolf-btn-primary rounded-2xl px-5 py-3 text-sm font-bold"
+                        >
+                          Connect recommended wallet
+                        </button>
+                      )}
                       <a
                         href="https://ethereum.org/en/wallets/"
                         target="_blank"
