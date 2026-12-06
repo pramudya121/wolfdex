@@ -175,7 +175,6 @@ function HomePage() {
           {[
             { icon: '⚡', title: 'Token Swaps', desc: 'Review on-chain quotes and confirm token swaps on LitVM.', to: '/swap' },
             { icon: '🌊', title: 'Deep Liquidity', desc: 'Add or remove liquidity and manage LP tokens directly from your wallet.', to: '/liquidity' },
-            { icon: '📊', title: 'On-chain Analytics', desc: 'Review discovered pairs, recent swap events, and token reserves from LitVM.', to: '/analytics' },
             { icon: '🐺', title: 'Wolf Pack Pools', desc: 'Permissionless pool creation. Launch your own pair with one click.', to: '/pools' },
             { icon: '💼', title: 'Smart Portfolio', desc: 'Track tokens, LP positions & farming yields in a single dashboard.', to: '/portfolio' },
             { icon: '🚀', title: 'Token Launchpad', desc: 'Deploy your own ERC20 in one click. Auto-listed across WolfDex with logo & name.', to: '/launchpad' },
