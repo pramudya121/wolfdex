@@ -16,6 +16,19 @@ export function fmtEth(wei: BigNumber | null | undefined, maxDigits = 4): string
   return `${fmtAmount(ethers.utils.formatEther(wei), maxDigits)} ${CHAIN_CONFIG.symbol}`;
 }
 
+/** Compact native-currency amount for dense lists, e.g. 1.12K zkLTC. */
+export function fmtCompactEth(wei: BigNumber | null | undefined): string {
+  if (!wei) return '—';
+  const value = Number(ethers.utils.formatEther(wei));
+  if (!Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  const symbol = CHAIN_CONFIG.symbol;
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B ${symbol}`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M ${symbol}`;
+  if (abs >= 1e3) return `${(value / 1e3).toFixed(2)}K ${symbol}`;
+  return `${fmtAmount(value, abs < 1 ? 6 : 4)} ${symbol}`;
+}
+
 export function fmtTokens(raw: BigNumber | null | undefined, decimals: number, maxDigits = 2): string {
   if (!raw) return '—';
   return fmtAmount(ethers.utils.formatUnits(raw, decimals), maxDigits);
