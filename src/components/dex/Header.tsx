@@ -13,6 +13,7 @@ import { WolfSkeleton, WolfSkeletonOrb, WolfSpinner } from './ui/WolfSkeleton';
 const NAV_ITEMS = [
   { path: '/', label: 'Home' },
   { path: '/market', label: 'Market' },
+  { path: '/launchpad', label: 'Launchpad' },
   { path: '/swap', label: 'Swap' },
   { path: '/liquidity', label: 'Liquidity' },
   { path: '/pools', label: 'Pools' },
@@ -137,12 +138,12 @@ export default function Header({ address, balance, isConnected, isConnecting = f
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
           <Link to="/" className="group flex min-w-0 shrink items-center gap-2 overflow-hidden whitespace-nowrap">
             <img src={wolfLogo} alt="WOLFDEX" className="h-8 w-8 shrink-0 rounded-full ring-2 ring-wolf-red/40 transition-all duration-300 group-hover:scale-105 group-hover:ring-wolf-red" />
-            <span className="hidden shrink-0 whitespace-nowrap text-base font-bold tracking-tight wolf-gradient-text-animated sm:block min-[1180px]:text-lg">
+            <span className="hidden shrink-0 whitespace-nowrap text-base font-bold tracking-tight wolf-gradient-text-animated sm:block min-[1280px]:text-lg">
               WOLFDEX
             </span>
           </Link>
 
-          <nav className="hidden min-[1180px]:flex min-w-0 flex-1 items-center justify-center gap-0.5 px-2">
+          <nav className="hidden min-[1280px]:flex min-w-0 flex-1 items-center justify-center gap-0.5 px-2">
             {navItems.map(item => {
               const active = location.pathname === item.path;
               return (
@@ -169,7 +170,7 @@ export default function Header({ address, balance, isConnected, isConnecting = f
           <div className="flex shrink-0 items-center gap-2 sm:gap-3 whitespace-nowrap">
             {isConnected ? (
               <div className="flex items-center gap-1.5">
-                <div className="hidden min-[1180px]:flex items-center gap-1 rounded-lg border border-wolf-border/40 bg-wolf-surface px-2.5 py-1.5 text-xs whitespace-nowrap">
+                <div className="hidden min-[1280px]:flex items-center gap-1 rounded-lg border border-wolf-border/40 bg-wolf-surface px-2.5 py-1.5 text-xs whitespace-nowrap">
                   <span className="font-medium text-wolf-gold">{parseFloat(balance).toFixed(2)}</span>
                   <span className="text-muted-foreground">zkLTC</span>
                 </div>
@@ -197,7 +198,7 @@ export default function Header({ address, balance, isConnected, isConnecting = f
                 <span className="min-[420px]:hidden">Wallet</span>
               </button>
             )}
-            <button onClick={() => setMobileNav(!mobileNav)} className="p-2 text-foreground min-[1180px]:hidden" aria-label="Toggle navigation">
+            <button onClick={() => setMobileNav(!mobileNav)} className="p-2 text-foreground min-[1280px]:hidden" aria-label="Toggle navigation">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 {mobileNav ? <path d="M18 6L6 18M6 6l12 12" /> : <path d="M3 12h18M3 6h18M3 18h18" />}
               </svg>
@@ -212,7 +213,7 @@ export default function Header({ address, balance, isConnected, isConnecting = f
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden border-t border-wolf-border/30 min-[1180px]:hidden"
+              className="overflow-hidden border-t border-wolf-border/30 min-[1280px]:hidden"
             >
               <div className="p-3 space-y-3">
                 {isConnected && (
