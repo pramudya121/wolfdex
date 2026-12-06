@@ -1,0 +1,452 @@
+import { ethers, type BigNumber } from 'ethers';
+import { CONTRACTS } from '@/config/contracts';
+import {
+  ANTI_BOT_MANAGER_ABI,
+  BONDING_CURVE_ABI,
+  FEE_MANAGER_ABI,
+  LAUNCH_TOKEN_ABI,
+  LAUNCHPAD_FACTORY_ABI,
+  LP_LOCKER_ABI,
+  REFERRAL_SYSTEM_ABI,
+} from '@/config/launchpadAbis';
+import { getReadProvider } from '@/lib/rpc';
+
+export const BPS = 10_000;
+const MARKET_PAGE_SIZE = 30;
+const { AddressZero } = ethers.constants;
+const OWNABLE_ABI = ['function owner() view returns (address)'];
+
+export type TradeSide = 'buy' | 'sell';
+type Runner = ethers.Signer | ethers.providers.Provider;
+type Settled<T extends Record<string, Promise<unknown>>> = { [K in keyof T]: Awaited<T[K]> | null };
+
+async function safe<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves every request independently so one reverting view call does not blank the whole panel. */
+export async function settleAll<T extends Record<string, Promise<unknown>>>(requests: T): Promise<Settled<T>> {
+  const keys = Object.keys(requests) as Array<keyof T & string>;
+  const values = await Promise.all(keys.map((key) => safe(requests[key])));
+  return Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Settled<T>;
+}
+
+export function contractAt(address: string, abi: ethers.ContractInterface, runner?: Runner) {
+  return new ethers.Contract(address, abi, runner ?? getReadProvider());
+}
+
+export const factoryAt = (runner?: Runner) => contractAt(CONTRACTS.LAUNCHPAD_FACTORY, LAUNCHPAD_FACTORY_ABI, runner);
+export const curveAt = (address: string, runner?: Runner) => contractAt(address, BONDING_CURVE_ABI, runner);
+export const tokenAt = (address: string, runner?: Runner) => contractAt(address, LAUNCH_TOKEN_ABI, runner);
+export const antiBotAt = (runner?: Runner) => contractAt(CONTRACTS.ANTI_BOT_MANAGER, ANTI_BOT_MANAGER_ABI, runner);
+export const feeManagerAt = (runner?: Runner) => contractAt(CONTRACTS.FEE_MANAGER, FEE_MANAGER_ABI, runner);
+export const referralAt = (runner?: Runner) => contractAt(CONTRACTS.REFERRAL_SYSTEM, REFERRAL_SYSTEM_ABI, runner);
+export const lpLockerAt = (runner?: Runner) => contractAt(CONTRACTS.LP_LOCKER, LP_LOCKER_ABI, runner);
+
+export const isZeroAddress = (address?: string | null): boolean => !address || address === AddressZero;
+
+/** Applies a basis-point discount, e.g. discountBps(amount, 100) keeps 99%. */
+export function discountBps(amount: BigNumber, bps: number): BigNumber {
+  return amount.mul(BPS - bps).div(BPS);
+}
+
+export function clampPercent(raw: BigNumber | null | undefined): number | null {
+  // The ABI does not document getProgress() units; it is read as a 0-100 percentage.
+  if (!raw) return null;
+  return Math.min(100, Math.max(0, Number(raw.toString())));
+}
+
+const toNumberOrNull = (value: unknown): number | null =>
+  value === null || value === undefined ? null : Number(value);
+
+export async function ownerOf(address: string): Promise<string | null> {
+  return safe(contractAt(address, OWNABLE_ABI).owner());
+}
+
+export interface CreatedToken {
+  token: string;
+  curve: string;
+  creator: string;
+}
+
+const factoryInterface = new ethers.utils.Interface(LAUNCHPAD_FACTORY_ABI);
+
+/** Extracts the TokenCreated event emitted by the factory from a confirmed receipt. */
+export function findTokenCreated(logs: ReadonlyArray<ethers.providers.Log>): CreatedToken | null {
+  for (const log of logs) {
+    if (log.address.toLowerCase() !== CONTRACTS.LAUNCHPAD_FACTORY.toLowerCase()) continue;
+    try {
+      const parsed = factoryInterface.parseLog(log);
+      if (parsed.name === 'TokenCreated') {
+        return {
+          token: parsed.args.token as string,
+          curve: parsed.args.bondingCurve as string,
+          creator: parsed.args.creator as string,
+        };
+      }
+    } catch {
+      // Logs from other contracts or events do not match the factory ABI.
+    }
+  }
+  return null;
+}
+
+export interface TokenMeta {
+  name: string | null;
+  symbol: string | null;
+  decimals: number;
+}
+
+export async function fetchTokenMeta(token: string): Promise<TokenMeta> {
+  const t = tokenAt(token);
+  const r = await settleAll({ name: t.name(), symbol: t.symbol(), decimals: t.decimals() });
+  return { name: r.name ?? null, symbol: r.symbol ?? null, decimals: Number(r.decimals ?? 18) };
+}
+
+export async function fetchTokenBalance(token: string, account: string): Promise<BigNumber | null> {
+  return safe(tokenAt(token).balanceOf(account));
+}
+
+export async function fetchTokenAllowance(token: string, owner: string, spender: string): Promise<BigNumber | null> {
+  return safe(tokenAt(token).allowance(owner, spender));
+}
+
+export interface LaunchTokenSummary {
+  token: string;
+  curve: string;
+  creator: string;
+  name: string | null;
+  symbol: string | null;
+  decimals: number;
+  totalSupply: BigNumber | null;
+  priceWei: BigNumber | null;
+  raisedWei: BigNumber | null;
+  progress: number | null;
+  graduated: boolean | null;
+  graduationReady: boolean | null;
+}
+
+async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
+  const info = (await safe(factoryAt().getTokenInfo(token))) as { curve?: string; creator?: string } | null;
+  const curve: string = info?.curve ?? AddressZero;
+  const creator: string = info?.creator ?? AddressZero;
+  const identity = await settleAll({
+    name: tokenAt(token).name(),
+    symbol: tokenAt(token).symbol(),
+    decimals: tokenAt(token).decimals(),
+    totalSupply: tokenAt(token).totalSupply(),
+  });
+  const market = isZeroAddress(curve)
+    ? null
+    : await settleAll({
+        price: curveAt(curve).getCurrentPrice(),
+        raised: curveAt(curve).realEthReserves(),
+        progress: curveAt(curve).getProgress(),
+        graduated: curveAt(curve).graduated(),
+        ready: curveAt(curve).isGraduationReady(),
+      });
+  return {
+    token,
+    curve,
+    creator,
+    name: identity.name ?? null,
+    symbol: identity.symbol ?? null,
+    decimals: Number(identity.decimals ?? 18),
+    totalSupply: identity.totalSupply,
+    priceWei: market?.price ?? null,
+    raisedWei: market?.raised ?? null,
+    progress: clampPercent(market?.progress),
+    graduated: market?.graduated ?? null,
+    graduationReady: market?.ready ?? null,
+  };
+}
+
+/** Newest launches first, capped to the market page size to keep RPC load bounded. */
+export async function fetchLaunchpadTokens(): Promise<LaunchTokenSummary[]> {
+  const all: string[] = await factoryAt().getAllTokens();
+  const newestFirst = [...all].reverse().slice(0, MARKET_PAGE_SIZE);
+  return Promise.all(newestFirst.map(readTokenSummary));
+}
+
+export interface MigrationStatus {
+  status: number;
+  progress: number | null;
+  ready: boolean;
+  isGraduated: boolean;
+  pairAddress: string;
+}
+
+export interface CurveDetail {
+  token: string;
+  curve: string;
+  creator: string;
+  name: string | null;
+  symbol: string | null;
+  decimals: number;
+  totalSupply: BigNumber | null;
+  tokenOwner: string | null;
+  tradingEnabled: boolean | null;
+  curveOwner: string | null;
+  paused: boolean | null;
+  graduated: boolean | null;
+  graduationReady: boolean | null;
+  migrationInProgress: boolean | null;
+  pair: string | null;
+  virtualTokenReserves: BigNumber | null;
+  virtualEthReserves: BigNumber | null;
+  realTokenReserves: BigNumber | null;
+  realEthReserves: BigNumber | null;
+  priceWei: BigNumber | null;
+  progress: number | null;
+  protocolFeeBps: number;
+  creatorFeeBps: number;
+  maxFeeBps: number | null;
+  feeRecipient: string | null;
+  maxBuyEth: BigNumber | null;
+  maxBuyPerWallet: BigNumber | null;
+  antiSnipeActive: boolean | null;
+  antiSnipeDuration: number | null;
+  cooldownSeconds: number | null;
+  launchTime: number | null;
+  accumulatedCreatorFee: BigNumber | null;
+  minBuyEth: BigNumber | null;
+  migration: MigrationStatus | null;
+}
+
+export async function fetchCurveDetail(token: string): Promise<CurveDetail | null> {
+  const info = await factoryAt().getTokenInfo(token);
+  const curve: string = info.curve;
+  if (isZeroAddress(curve)) return null;
+
+  const t = tokenAt(token);
+  const c = curveAt(curve);
+  const [identity, tokenState, curveState] = await Promise.all([
+    settleAll({ name: t.name(), symbol: t.symbol(), decimals: t.decimals(), totalSupply: t.totalSupply() }),
+    settleAll({ owner: t.owner(), tradingEnabled: t.tradingEnabled() }),
+    settleAll({
+      owner: c.owner(),
+      paused: c.paused(),
+      graduated: c.graduated(),
+      graduationReady: c.isGraduationReady(),
+      migrationInProgress: c.migrationInProgress(),
+      pair: c.pair(),
+      reserves: c.getReserves(),
+      priceWei: c.getCurrentPrice(),
+      progress: c.getProgress(),
+      protocolFeeBps: c.protocolFeeBps(),
+      creatorFeeBps: c.creatorFeeBps(),
+      maxFeeBps: c.MAX_FEE_BPS(),
+      feeRecipient: c.feeRecipient(),
+      maxBuyEth: c.maxBuyEth(),
+      maxBuyPerWallet: c.maxBuyPerWallet(),
+      antiSnipeActive: c.isAntiSnipeActive(),
+      antiSnipeDuration: c.antiSnipeDuration(),
+      cooldownSeconds: c.cooldownSeconds(),
+      launchTime: c.launchTime(),
+      accumulatedCreatorFee: c.accumulatedCreatorFee(),
+      minBuyEth: c.MIN_BUY_ETH(),
+      migration: c.getMigrationStatus(),
+    }),
+  ]);
+
+  const reserves = curveState.reserves;
+  const migration = curveState.migration;
+  return {
+    token,
+    curve,
+    creator: info.creator,
+    name: identity.name ?? null,
+    symbol: identity.symbol ?? null,
+    decimals: Number(identity.decimals ?? 18),
+    totalSupply: identity.totalSupply,
+    tokenOwner: tokenState.owner ?? null,
+    tradingEnabled: tokenState.tradingEnabled ?? null,
+    curveOwner: curveState.owner ?? null,
+    paused: curveState.paused ?? null,
+    graduated: curveState.graduated ?? null,
+    graduationReady: curveState.graduationReady ?? null,
+    migrationInProgress: curveState.migrationInProgress ?? null,
+    pair: curveState.pair ?? null,
+    virtualTokenReserves: reserves?.[0] ?? null,
+    virtualEthReserves: reserves?.[1] ?? null,
+    realTokenReserves: reserves?.[2] ?? null,
+    realEthReserves: reserves?.[3] ?? null,
+    priceWei: curveState.priceWei,
+    progress: clampPercent(curveState.progress),
+    protocolFeeBps: Number(curveState.protocolFeeBps ?? 0),
+    creatorFeeBps: Number(curveState.creatorFeeBps ?? 0),
+    maxFeeBps: toNumberOrNull(curveState.maxFeeBps),
+    feeRecipient: curveState.feeRecipient ?? null,
+    maxBuyEth: curveState.maxBuyEth,
+    maxBuyPerWallet: curveState.maxBuyPerWallet,
+    antiSnipeActive: curveState.antiSnipeActive ?? null,
+    antiSnipeDuration: toNumberOrNull(curveState.antiSnipeDuration),
+    cooldownSeconds: toNumberOrNull(curveState.cooldownSeconds),
+    launchTime: toNumberOrNull(curveState.launchTime),
+    accumulatedCreatorFee: curveState.accumulatedCreatorFee,
+    minBuyEth: curveState.minBuyEth,
+    migration: migration
+      ? {
+          status: Number(migration[0]),
+          progress: clampPercent(migration[1]),
+          ready: Boolean(migration[2]),
+          isGraduated: Boolean(migration[3]),
+          pairAddress: migration[4] as string,
+        }
+      : null,
+  };
+}
+
+export async function fetchCurveUserState(curve: string, user: string) {
+  const c = curveAt(curve);
+  const r = await settleAll({ boughtEth: c.boughtEth(user), lastTradeTimestamp: c.lastTradeTimestamp(user) });
+  return {
+    boughtEth: (r.boughtEth ?? null) as BigNumber | null,
+    lastTradeTimestamp: toNumberOrNull(r.lastTradeTimestamp),
+  };
+}
+
+/** Estimates output with the curve's own getAmountOut, after the protocol and creator fee bps. */
+export async function quoteCurve(curve: string, side: TradeSide, amount: BigNumber, feeBps: number): Promise<BigNumber> {
+  const c = curveAt(curve);
+  const [vToken, vEth] = await c.getReserves();
+  if (side === 'buy') {
+    return c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
+  }
+  const grossEth = await c.getAmountOut(amount, vToken, vEth);
+  return discountBps(grossEth, feeBps);
+}
+
+export async function fetchAntiBotCheck(user: string, ethWei: BigNumber): Promise<boolean | null> {
+  return safe(antiBotAt().check(user, ethWei));
+}
+
+export async function fetchFactoryInfo() {
+  const f = factoryAt();
+  const r = await settleAll({
+    creationFee: f.creationFee(),
+    feeRecipient: f.feeRecipient(),
+    router: f.router(),
+    owner: f.owner(),
+    allTokensLength: f.allTokensLength(),
+  });
+  return {
+    creationFee: (r.creationFee ?? null) as BigNumber | null,
+    feeRecipient: (r.feeRecipient ?? null) as string | null,
+    router: (r.router ?? null) as string | null,
+    owner: (r.owner ?? null) as string | null,
+    allTokensLength: toNumberOrNull(r.allTokensLength),
+  };
+}
+
+export type FactoryInfo = Awaited<ReturnType<typeof fetchFactoryInfo>>;
+
+export async function fetchFeeManagerState(user: string | null) {
+  const fm = feeManagerAt();
+  return settleAll({
+    balance: fm.getBalance(),
+    owner: fm.owner(),
+    treasury: fm.treasury(),
+    team: fm.team(),
+    marketing: fm.marketing(),
+    treasuryBps: fm.treasuryBps(),
+    teamBps: fm.teamBps(),
+    marketingBps: fm.marketingBps(),
+    isCollector: user ? fm.isCollector(user) : Promise.resolve(null),
+  });
+}
+
+export async function fetchReferralState(user: string | null) {
+  const ref = referralAt();
+  const r = await settleAll({
+    feeBps: ref.referralFeeBps(),
+    feeManager: ref.feeManager(),
+    owner: ref.owner(),
+    info: user ? ref.getReferralInfo(user) : Promise.resolve(null),
+  });
+  const info = r.info;
+  return {
+    feeBps: toNumberOrNull(r.feeBps),
+    feeManager: (r.feeManager ?? null) as string | null,
+    owner: (r.owner ?? null) as string | null,
+    referrer: info ? (info[0] as string) : null,
+    earnings: info ? (info[1] as BigNumber) : null,
+    referredCount: info ? Number(info[2]) : null,
+  };
+}
+
+export interface LockRecord {
+  id: string;
+  owner: string;
+  token: string;
+  amount: BigNumber;
+  unlockTime: number;
+  withdrawn: boolean;
+}
+
+export async function fetchLpLockerState(user: string | null) {
+  const locker = lpLockerAt();
+  const r = await settleAll({
+    owner: locker.owner(),
+    minDuration: locker.minLockDuration(),
+    maxDuration: locker.maxLockDuration(),
+    lockIds: user ? locker.getUserLocks(user) : Promise.resolve([]),
+  });
+  const ids: BigNumber[] = r.lockIds ?? [];
+  const records = await Promise.all(
+    ids.map(async (id): Promise<LockRecord | null> => {
+      const lock = (await safe(locker.locks(id))) as unknown[] | null;
+      if (!lock) return null;
+      return {
+        id: id.toString(),
+        owner: lock[0] as string,
+        token: lock[1] as string,
+        amount: lock[2] as BigNumber,
+        unlockTime: Number(lock[3]),
+        withdrawn: Boolean(lock[4]),
+      };
+    }),
+  );
+  return {
+    owner: (r.owner ?? null) as string | null,
+    minDuration: toNumberOrNull(r.minDuration),
+    maxDuration: toNumberOrNull(r.maxDuration),
+    locks: records.filter((lock): lock is LockRecord => lock !== null),
+  };
+}
+
+export async function fetchAntiBotState(user: string | null) {
+  const bot = antiBotAt();
+  const r = await settleAll({
+    owner: bot.owner(),
+    cooldownTime: bot.cooldownTime(),
+    maxTxAmount: bot.maxTxAmount(),
+    whitelistEnabled: bot.whitelistEnabled(),
+    minCooldown: bot.MIN_COOLDOWN(),
+    maxCooldown: bot.MAX_COOLDOWN(),
+    maxTxLimit: bot.MAX_TX_LIMIT(),
+    userStatus: user ? bot.getUserStatus(user) : Promise.resolve(null),
+  });
+  const status = r.userStatus;
+  return {
+    owner: (r.owner ?? null) as string | null,
+    cooldownTime: toNumberOrNull(r.cooldownTime),
+    maxTxAmount: (r.maxTxAmount ?? null) as BigNumber | null,
+    whitelistEnabled: (r.whitelistEnabled ?? null) as boolean | null,
+    minCooldown: toNumberOrNull(r.minCooldown),
+    maxCooldown: toNumberOrNull(r.maxCooldown),
+    maxTxLimit: (r.maxTxLimit ?? null) as BigNumber | null,
+    userStatus: status
+      ? {
+          blacklisted: Boolean(status[0]),
+          whitelisted: Boolean(status[1]),
+          lastTransaction: Number(status[2]),
+          canTrade: Boolean(status[3]),
+        }
+      : null,
+  };
+}

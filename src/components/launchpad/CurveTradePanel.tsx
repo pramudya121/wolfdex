@@ -1,0 +1,233 @@
+import { useMemo, useState } from 'react';
+import { BigNumber, ethers, type ContractReceipt } from 'ethers';
+import { Zap } from 'lucide-react';
+import { CHAIN_CONFIG } from '@/config/contracts';
+import { BONDING_CURVE_ABI, LAUNCH_TOKEN_ABI } from '@/config/launchpadAbis';
+import { useDexContext } from '@/context/DexContext';
+import { useAntiBotCheck, useCurveQuote, useCurveUserState, useTokenAllowance, useTokenBalance } from '@/hooks/useLaunchpad';
+import { discountBps, type CurveDetail, type TradeSide } from '@/lib/launchpad/chain';
+import { fmtEth, fmtPercentFromBps, fmtTokens, parseAmount } from '@/lib/launchpad/format';
+import { sendLaunchpadTx } from '@/lib/launchpad/tx';
+import { decodeRpcError } from '@/lib/rpc';
+import { Field, Notice, Panel, Stat, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+
+const QUICK_BUY_AMOUNTS = ['0.1', '0.5', '1'];
+const QUICK_SELL_PERCENTAGES = [25, 50, 100];
+const DEFAULT_SLIPPAGE_PERCENT = 0.5;
+
+interface CurveTradePanelProps {
+  detail: CurveDetail;
+  onTraded: () => void;
+}
+
+export default function CurveTradePanel({ detail, onTraded }: CurveTradePanelProps) {
+  const { wallet, txSettings } = useDexContext();
+  const account = wallet.address;
+  const [side, setSide] = useState<TradeSide>('buy');
+  const [input, setInput] = useState('');
+  const [pending, setPending] = useState<'trade' | 'approve' | null>(null);
+
+  const symbol = detail.symbol ?? 'TOKEN';
+  const feeBps = detail.protocolFeeBps + detail.creatorFeeBps;
+  const inputDecimals = side === 'buy' ? 18 : detail.decimals;
+  const amount = useMemo(() => parseAmount(input, inputDecimals), [input, inputDecimals]);
+
+  const { data: quote, error: quoteError, isValidating: quoting } = useCurveQuote(detail.curve, side, amount, feeBps);
+  const { data: balance, mutate: mutateBalance } = useTokenBalance(detail.token, account);
+  const { data: allowance, mutate: mutateAllowance } = useTokenAllowance(detail.token, account, detail.curve);
+  const { data: userState } = useCurveUserState(detail.curve, account);
+  const { data: antiBotAllowed } = useAntiBotCheck(account, side === 'buy' ? amount : null);
+
+  const quoteValue = amount && quote ? quote : null;
+  const slippageBps = Math.round((Number(txSettings.slippage) || DEFAULT_SLIPPAGE_PERCENT) * 100);
+  const minOut = quoteValue ? discountBps(quoteValue, slippageBps) : null;
+  const needsApproval = side === 'sell' && !!amount && !!allowance && allowance.lt(amount);
+
+  const quoteText = (() => {
+    if (!amount) return '—';
+    if (!quoteValue) return quoting ? 'Quoting…' : '—';
+    return side === 'buy' ? `${fmtTokens(quoteValue, detail.decimals, 4)} ${symbol}` : fmtEth(quoteValue, 6);
+  })();
+  const minText = minOut ? (side === 'buy' ? `${fmtTokens(minOut, detail.decimals, 4)} ${symbol}` : fmtEth(minOut, 6)) : '—';
+
+  const getBlockReason = (): string | null => {
+    if (!account) return 'Connect your wallet to trade.';
+    if (detail.graduated) return 'This token has graduated. Trade it on the AMM instead.';
+    if (detail.paused) return 'Trading on this curve is paused by its owner.';
+    if (!amount) return null;
+    if (side === 'buy') {
+      if (detail.minBuyEth && amount.lt(detail.minBuyEth)) return `Minimum buy is ${fmtEth(detail.minBuyEth)}.`;
+      if (detail.antiSnipeActive && detail.maxBuyEth && detail.maxBuyEth.gt(0) && amount.gt(detail.maxBuyEth)) {
+        return `Anti-snipe limit: up to ${fmtEth(detail.maxBuyEth)} per transaction.`;
+      }
+      const alreadyBought = userState?.boughtEth ?? BigNumber.from(0);
+      if (
+        detail.antiSnipeActive &&
+        detail.maxBuyPerWallet &&
+        detail.maxBuyPerWallet.gt(0) &&
+        alreadyBought.add(amount).gt(detail.maxBuyPerWallet)
+      ) {
+        return `Anti-snipe limit: up to ${fmtEth(detail.maxBuyPerWallet)} per wallet.`;
+      }
+      if (antiBotAllowed === false) return 'The AntiBot check rejected this purchase for your wallet.';
+    } else if (balance && amount.gt(balance)) {
+      return 'Amount exceeds your token balance.';
+    }
+    return null;
+  };
+  const blockReason = getBlockReason();
+
+  const applyQuickAmount = (value: string | number) => {
+    if (side === 'buy') {
+      setInput(String(value));
+      return;
+    }
+    if (!balance) return;
+    const scaled = balance.mul(Number(value)).div(100);
+    setInput(ethers.utils.formatUnits(scaled, detail.decimals));
+  };
+
+  const handleTrade = async () => {
+    const signer = wallet.signer;
+    if (!signer || !amount || !minOut) return;
+    setPending('trade');
+    try {
+      const curve = new ethers.Contract(detail.curve, BONDING_CURVE_ABI, signer);
+      const receipt =
+        side === 'buy'
+          ? await sendLaunchpadTx<ContractReceipt>('Buy', () => curve.buy(minOut, { value: amount }))
+          : await sendLaunchpadTx<ContractReceipt>('Sell', () => curve.sell(amount, minOut));
+      if (receipt) {
+        setInput('');
+        void mutateBalance();
+        onTraded();
+      }
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const handleApprove = async () => {
+    const signer = wallet.signer;
+    if (!signer || !amount) return;
+    setPending('approve');
+    try {
+      const token = new ethers.Contract(detail.token, LAUNCH_TOKEN_ABI, signer);
+      const receipt = await sendLaunchpadTx<ContractReceipt>('Approve', () => token.approve(detail.curve, amount));
+      if (receipt) void mutateAllowance();
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const isDisabledMarket = detail.graduated === true || detail.paused === true;
+
+  return (
+    <Panel
+      title="Trade on the curve"
+      description="Buy with the native token or sell back into the curve"
+      icon={<Zap className="h-5 w-5 text-wolf-pink" />}
+    >
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-wolf-surface mb-5">
+        {(['buy', 'sell'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={side === option}
+            onClick={() => {
+              setSide(option);
+              setInput('');
+            }}
+            className={`py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+              side === option
+                ? 'bg-wolf-red/20 text-foreground border border-wolf-red/40'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {option === 'buy' ? 'Buy' : 'Sell'}
+          </button>
+        ))}
+      </div>
+
+      <Field
+        id="trade-amount"
+        label={side === 'buy' ? `Pay (${CHAIN_CONFIG.symbol})` : `Sell (${symbol})`}
+        hint={side === 'sell' && balance ? `Balance ${fmtTokens(balance, detail.decimals, 4)} ${symbol}` : undefined}
+      >
+        <input
+          id="trade-amount"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.0"
+          value={input}
+          onChange={(event) => setInput(event.target.value.replace(/,/g, '.'))}
+          disabled={isDisabledMarket || pending !== null}
+          aria-describedby="trade-quote"
+          className={inputClass}
+        />
+      </Field>
+
+      <div className="flex flex-wrap gap-2 mt-2">
+        {(side === 'buy' ? QUICK_BUY_AMOUNTS : QUICK_SELL_PERCENTAGES.map(String)).map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => applyQuickAmount(value)}
+            disabled={isDisabledMarket}
+            className="text-xs px-3 py-1 rounded-full bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50"
+          >
+            {side === 'buy' ? `${value} ${CHAIN_CONFIG.symbol}` : `${value}%`}
+          </button>
+        ))}
+      </div>
+
+      <dl id="trade-quote" className="mt-5 grid grid-cols-2 gap-3">
+        <Stat label="You receive (est.)" value={quoteText} />
+        <Stat label="Minimum received" value={minText} hint={`${txSettings.slippage}% slippage`} />
+        <Stat label="Curve fees" value={fmtPercentFromBps(feeBps)} />
+        <Stat label="Token trading" value={detail.tradingEnabled ? 'Enabled' : 'Not enabled'} />
+      </dl>
+
+      <div className="mt-5 space-y-3">
+        {blockReason && <Notice tone="warn">{blockReason}</Notice>}
+        {quoteError && amount && <Notice tone="error">{decodeRpcError(quoteError)}</Notice>}
+        {detail.tradingEnabled === false && (
+          <Notice>
+            Token-level trading is not enabled yet. The chain may reject buys and sells until the token owner enables it.
+          </Notice>
+        )}
+
+        {needsApproval ? (
+          <button
+            type="button"
+            onClick={() => void handleApprove()}
+            disabled={!!blockReason || pending !== null}
+            className={primaryButtonClass}
+          >
+            {pending === 'approve' ? 'Approving…' : `Approve ${symbol} for selling`}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void handleTrade()}
+            disabled={!!blockReason || !amount || !minOut || pending !== null || !!quoteError}
+            className={primaryButtonClass}
+          >
+            {pending === 'trade' ? 'Confirm in wallet…' : side === 'buy' ? `Buy ${symbol}` : `Sell ${symbol}`}
+          </button>
+        )}
+
+        {side === 'sell' && balance && (
+          <button
+            type="button"
+            onClick={() => applyQuickAmount(100)}
+            disabled={isDisabledMarket || balance.isZero()}
+            className={`${secondaryButtonClass} w-full`}
+          >
+            Sell full balance
+          </button>
+        )}
+      </div>
+    </Panel>
+  );
+}

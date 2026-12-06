@@ -28,6 +28,8 @@ import { Route as SwapRouteImport } from './routes/swap'
 import { Route as ApiAiAgentRouteImport } from './routes/api/ai-agent'
 import { Route as CasinoAdminRouteImport } from './routes/casino.admin'
 import { Route as DomainNameRouteImport } from './routes/domain.$name'
+import { Route as LaunchpadAddressRouteImport } from './routes/launchpad_.$address'
+import { Route as LaunchpadControlsRouteImport } from './routes/launchpad_.controls'
 import { Route as TokenAddressRouteImport } from './routes/token.$address'
 
 const IndexRoute = IndexRouteImport.update({
@@ -125,6 +127,16 @@ const DomainNameRoute = DomainNameRouteImport.update({
   path: '/domain/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LaunchpadAddressRoute = LaunchpadAddressRouteImport.update({
+  id: '/launchpad_/$address',
+  path: '/launchpad/$address',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LaunchpadControlsRoute = LaunchpadControlsRouteImport.update({
+  id: '/launchpad_/controls',
+  path: '/launchpad/controls',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TokenAddressRoute = TokenAddressRouteImport.update({
   id: '/token/$address',
   path: '/token/$address',
@@ -151,6 +163,8 @@ export interface FileRoutesByFullPath {
   '/api/ai-agent': typeof ApiAiAgentRoute
   '/casino/admin': typeof CasinoAdminRoute
   '/domain/$name': typeof DomainNameRoute
+  '/launchpad/$address': typeof LaunchpadAddressRoute
+  '/launchpad/controls': typeof LaunchpadControlsRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRoutesByTo {
@@ -173,6 +187,8 @@ export interface FileRoutesByTo {
   '/api/ai-agent': typeof ApiAiAgentRoute
   '/casino/admin': typeof CasinoAdminRoute
   '/domain/$name': typeof DomainNameRoute
+  '/launchpad/$address': typeof LaunchpadAddressRoute
+  '/launchpad/controls': typeof LaunchpadControlsRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRoutesById {
@@ -196,6 +212,8 @@ export interface FileRoutesById {
   '/api/ai-agent': typeof ApiAiAgentRoute
   '/casino/admin': typeof CasinoAdminRoute
   '/domain/$name': typeof DomainNameRoute
+  '/launchpad_/$address': typeof LaunchpadAddressRoute
+  '/launchpad_/controls': typeof LaunchpadControlsRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRouteTypes {
@@ -220,6 +238,8 @@ export interface FileRouteTypes {
     | '/api/ai-agent'
     | '/casino/admin'
     | '/domain/$name'
+    | '/launchpad/$address'
+    | '/launchpad/controls'
     | '/token/$address'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -242,6 +262,8 @@ export interface FileRouteTypes {
     | '/api/ai-agent'
     | '/casino/admin'
     | '/domain/$name'
+    | '/launchpad/$address'
+    | '/launchpad/controls'
     | '/token/$address'
   id:
     | '__root__'
@@ -264,6 +286,8 @@ export interface FileRouteTypes {
     | '/api/ai-agent'
     | '/casino/admin'
     | '/domain/$name'
+    | '/launchpad_/$address'
+    | '/launchpad_/controls'
     | '/token/$address'
   fileRoutesById: FileRoutesById
 }
@@ -286,6 +310,8 @@ export interface RootRouteChildren {
   SwapRoute: typeof SwapRoute
   ApiAiAgentRoute: typeof ApiAiAgentRoute
   DomainNameRoute: typeof DomainNameRoute
+  LaunchpadAddressRoute: typeof LaunchpadAddressRoute
+  LaunchpadControlsRoute: typeof LaunchpadControlsRoute
   TokenAddressRoute: typeof TokenAddressRoute
 }
 
@@ -424,6 +450,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DomainNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/launchpad_/$address': {
+      id: '/launchpad_/$address'
+      path: '/launchpad/$address'
+      fullPath: '/launchpad/$address'
+      preLoaderRoute: typeof LaunchpadAddressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/launchpad_/controls': {
+      id: '/launchpad_/controls'
+      path: '/launchpad/controls'
+      fullPath: '/launchpad/controls'
+      preLoaderRoute: typeof LaunchpadControlsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/token/$address': {
       id: '/token/$address'
       path: '/token/$address'
@@ -464,6 +504,8 @@ const rootRouteChildren: RootRouteChildren = {
   SwapRoute: SwapRoute,
   ApiAiAgentRoute: ApiAiAgentRoute,
   DomainNameRoute: DomainNameRoute,
+  LaunchpadAddressRoute: LaunchpadAddressRoute,
+  LaunchpadControlsRoute: LaunchpadControlsRoute,
   TokenAddressRoute: TokenAddressRoute,
 }
 export const routeTree = rootRouteImport
