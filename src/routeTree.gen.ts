@@ -28,6 +28,7 @@ import { Route as CasinoAdminRouteImport } from './routes/casino.admin'
 import { Route as DomainNameRouteImport } from './routes/domain.$name'
 import { Route as LaunchpadAddressRouteImport } from './routes/launchpad_.$address'
 import { Route as LaunchpadControlsRouteImport } from './routes/launchpad_.controls'
+import { Route as LaunchpadCreateRouteImport } from './routes/launchpad_.create'
 import { Route as TokenAddressRouteImport } from './routes/token.$address'
 
 const IndexRoute = IndexRouteImport.update({
@@ -125,6 +126,11 @@ const LaunchpadControlsRoute = LaunchpadControlsRouteImport.update({
   path: '/launchpad/controls',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LaunchpadCreateRoute = LaunchpadCreateRouteImport.update({
+  id: '/launchpad_/create',
+  path: '/launchpad/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TokenAddressRoute = TokenAddressRouteImport.update({
   id: '/token/$address',
   path: '/token/$address',
@@ -151,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/domain/$name': typeof DomainNameRoute
   '/launchpad/$address': typeof LaunchpadAddressRoute
   '/launchpad/controls': typeof LaunchpadControlsRoute
+  '/launchpad/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRoutesByTo {
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/domain/$name': typeof DomainNameRoute
   '/launchpad/$address': typeof LaunchpadAddressRoute
   '/launchpad/controls': typeof LaunchpadControlsRoute
+  '/launchpad/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRoutesById {
@@ -196,6 +204,7 @@ export interface FileRoutesById {
   '/domain/$name': typeof DomainNameRoute
   '/launchpad_/$address': typeof LaunchpadAddressRoute
   '/launchpad_/controls': typeof LaunchpadControlsRoute
+  '/launchpad_/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
 }
 export interface FileRouteTypes {
@@ -220,6 +229,7 @@ export interface FileRouteTypes {
     | '/domain/$name'
     | '/launchpad/$address'
     | '/launchpad/controls'
+    | '/launchpad/create'
     | '/token/$address'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/domain/$name'
     | '/launchpad/$address'
     | '/launchpad/controls'
+    | '/launchpad/create'
     | '/token/$address'
   id:
     | '__root__'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/domain/$name'
     | '/launchpad_/$address'
     | '/launchpad_/controls'
+    | '/launchpad_/create'
     | '/token/$address'
   fileRoutesById: FileRoutesById
 }
@@ -286,6 +298,7 @@ export interface RootRouteChildren {
   DomainNameRoute: typeof DomainNameRoute
   LaunchpadAddressRoute: typeof LaunchpadAddressRoute
   LaunchpadControlsRoute: typeof LaunchpadControlsRoute
+  LaunchpadCreateRoute: typeof LaunchpadCreateRoute
   TokenAddressRoute: typeof TokenAddressRoute
 }
 
@@ -424,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaunchpadControlsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/launchpad_/create': {
+      id: '/launchpad_/create'
+      path: '/launchpad/create'
+      fullPath: '/launchpad/create'
+      preLoaderRoute: typeof LaunchpadCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/token/$address': {
       id: '/token/$address'
       path: '/token/$address'
@@ -464,6 +484,7 @@ const rootRouteChildren: RootRouteChildren = {
   DomainNameRoute: DomainNameRoute,
   LaunchpadAddressRoute: LaunchpadAddressRoute,
   LaunchpadControlsRoute: LaunchpadControlsRoute,
+  LaunchpadCreateRoute: LaunchpadCreateRoute,
   TokenAddressRoute: TokenAddressRoute,
 }
 export const routeTree = rootRouteImport

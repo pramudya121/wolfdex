@@ -1,11 +1,13 @@
+import { ethers } from "ethers";
 import { ArrowDownRight, ArrowUpRight, Flame, Zap } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
-import { fmtCompactEth } from "@/lib/launchpad/format";
+import { fmtAmount } from "@/lib/launchpad/format";
 import { FALLBACK_TOKEN_LOGO } from "./ui";
 
 interface LaunchpadTrendingPanelProps {
   tokens: LaunchTokenSummary[];
   logos: Map<string, string>;
+  nativeUsd: number;
 }
 
 function TrendList({
@@ -13,11 +15,13 @@ function TrendList({
   tokens,
   logos,
   direction,
+  nativeUsd,
 }: {
   title: string;
   tokens: LaunchTokenSummary[];
   logos: Map<string, string>;
   direction: "up" | "down" | "active";
+  nativeUsd: number;
 }) {
   const Icon = direction === "down" ? ArrowDownRight : direction === "active" ? Zap : ArrowUpRight;
   return (
@@ -53,7 +57,9 @@ function TrendList({
                     {token.name || token.symbol || "Unknown token"}
                   </span>
                   <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    ${token.symbol || "—"} · {fmtCompactEth(token.marketCapWei)}
+                    {token.symbol || "—"} · {token.marketCapWei && nativeUsd > 0
+                      ? `$${fmtAmount(Number(ethers.utils.formatEther(token.marketCapWei)) * nativeUsd, 2)}`
+                      : "USD unavailable"}
                   </span>
                 </span>
                 <span
@@ -78,7 +84,7 @@ function TrendList({
   );
 }
 
-export default function LaunchpadTrendingPanel({ tokens, logos }: LaunchpadTrendingPanelProps) {
+export default function LaunchpadTrendingPanel({ tokens, logos, nativeUsd }: LaunchpadTrendingPanelProps) {
   const measured = tokens.filter((token) => token.change24hPercent !== null);
   const gainers = [...measured]
     .filter((token) => (token.change24hPercent ?? 0) >= 0)
@@ -134,9 +140,9 @@ export default function LaunchpadTrendingPanel({ tokens, logos }: LaunchpadTrend
         )}
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <TrendList title="Top gainers · 24h" tokens={gainers} logos={logos} direction="up" />
-        <TrendList title="Top decliners · 24h" tokens={decliners} logos={logos} direction="down" />
-        <TrendList title="Most traded · 24h" tokens={active} logos={logos} direction="active" />
+        <TrendList title="Top gainers · 24h" tokens={gainers} logos={logos} direction="up" nativeUsd={nativeUsd} />
+        <TrendList title="Top decliners · 24h" tokens={decliners} logos={logos} direction="down" nativeUsd={nativeUsd} />
+        <TrendList title="Most traded · 24h" tokens={active} logos={logos} direction="active" nativeUsd={nativeUsd} />
       </div>
     </section>
   );

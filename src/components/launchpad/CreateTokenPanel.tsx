@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Rocket } from 'lucide-react';
 import { toast } from 'sonner';
 import { useDexContext } from '@/context/DexContext';
+import { CHAIN_CONFIG } from '@/config/contracts';
 import { useCustomTokens } from '@/hooks/useCustomTokens';
 import { registerToken, uploadTokenLogo } from '@/hooks/useLaunchpadRegistry';
 import { useFactoryInfo } from '@/hooks/useLaunchpad';
@@ -32,6 +33,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
   const [symbol, setSymbol] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState('');
+  const [initialBuy, setInitialBuy] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const cleanName = name.trim();
@@ -63,6 +65,10 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
     if (!cleanSymbol) return 'Token symbol is required';
     if (cleanSymbol.length > MAX_SYMBOL_LENGTH) return `Symbol must be ${MAX_SYMBOL_LENGTH} characters or less`;
     if (!SYMBOL_PATTERN.test(cleanSymbol)) return 'Symbol may only contain letters and numbers';
+    if (initialBuy.trim() && !/^\d+(?:\.\d{1,18})?$/.test(initialBuy.trim())) {
+      return 'Initial buy must be a positive amount with up to 18 decimal places';
+    }
+    if (initialBuy.trim() && Number(initialBuy) <= 0) return 'Initial buy must be greater than zero';
     return null;
   };
 
@@ -126,7 +132,11 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
       });
       onLaunched?.();
       toast.success('Token launched', { description: `${displaySymbol} is now trading on its bonding curve.` });
-      void navigate({ to: '/launchpad/$address', params: { address: token } });
+      void navigate({
+        to: '/launchpad/$address',
+        params: { address: token },
+        search: { initialBuy: initialBuy.trim() },
+      });
     } catch (launchError) {
       toast.error('Launch failed', { description: decodeRpcError(launchError) });
     } finally {
@@ -185,6 +195,24 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
             autoComplete="off"
             disabled={submitting}
             className={`${inputClass} uppercase tracking-wider font-bold`}
+          />
+        </Field>
+
+        <Field
+          id="launch-initial-buy"
+          label={`Initial buy (${CHAIN_CONFIG.symbol})`}
+          hint="Optional · prefilled on the token page for you to review and confirm"
+        >
+          <input
+            id="launch-initial-buy"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={initialBuy}
+            onChange={(event) => setInitialBuy(event.target.value.replace(/,/g, '.'))}
+            placeholder="0.0"
+            disabled={submitting}
+            className={inputClass}
           />
         </Field>
 

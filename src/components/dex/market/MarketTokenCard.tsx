@@ -67,10 +67,8 @@ export default function MarketTokenCard({
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -4 }}
       transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-      className="wolf-card rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden group"
+      className="wolf-card rounded-2xl border border-wolf-border/50 p-4 flex flex-col gap-3 transition-colors group-hover:border-wolf-pink/40"
     >
-      {/* hover sheen */}
-      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none bg-gradient-to-br from-wolf-pink/10 via-transparent to-wolf-gold/10" />
 
       <div className="flex items-start gap-3 relative">
         <img
@@ -110,11 +108,8 @@ export default function MarketTokenCard({
         <div className="min-w-0">
           <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Price</div>
           <div className="text-lg font-bold font-mono truncate">
-            {token.priceUsd > 0 ? fmtUsd(token.priceUsd) : token.price > 0 ? fmt(token.price, 8) : '—'}
-            {token.priceUsd > 0 && <span className="text-[10px] text-muted-foreground ml-1">USDC</span>}
-            {token.priceUsd <= 0 && token.price > 0 && (
-              <span className="text-[10px] text-muted-foreground ml-1">{CHAIN_CONFIG.symbol}</span>
-            )}
+            {token.priceUsd > 0 ? fmtUsd(token.priceUsd) : '—'}
+            {token.priceUsd > 0 && <span className="text-[10px] text-muted-foreground ml-1">USD</span>}
           </div>
           <div className="text-[10px] font-mono text-muted-foreground truncate">
             {token.price > 0 ? `${fmt(token.price, 8)} ${CHAIN_CONFIG.symbol}` : 'awaiting first pool'}
@@ -134,9 +129,9 @@ export default function MarketTokenCard({
         />
         <Metric label="Supply" value={fmt(token.totalSupply, 0)} />
         <Metric
-          label="Mkt cap"
-          value={token.price > 0 && token.totalSupply > 0 ? fmt(token.price * token.totalSupply, 2) : '—'}
-          sub={token.priceUsd > 0 && token.totalSupply > 0 ? fmtUsd(token.priceUsd * token.totalSupply) : undefined}
+          label="Mkt cap · USD"
+          value={token.priceUsd > 0 && token.totalSupply > 0 ? fmtUsd(token.priceUsd * token.totalSupply) : '—'}
+          sub={token.price > 0 && token.totalSupply > 0 ? `${fmt(token.price * token.totalSupply, 2)} ${CHAIN_CONFIG.symbol}` : undefined}
         />
       </div>
 

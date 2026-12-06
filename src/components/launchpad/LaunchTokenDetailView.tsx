@@ -29,7 +29,13 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-export default function LaunchTokenDetailView({ address }: { address: string }) {
+export default function LaunchTokenDetailView({
+  address,
+  initialBuyAmount = '',
+}: {
+  address: string;
+  initialBuyAmount?: string;
+}) {
   const isValidAddress = ethers.utils.isAddress(address);
   const { data: detail, error, isLoading, mutate } = useCurveDetail(isValidAddress ? address : undefined);
   const { data: activity, mutate: mutateActivity } = useCurveActivity(detail?.curve, detail?.token);
@@ -99,7 +105,7 @@ export default function LaunchTokenDetailView({ address }: { address: string }) 
           <CurveActivityTabs detail={detail} activity={activity} />
         </div>
         <aside aria-label="Trade and token details" className="space-y-4 min-w-0 lg:sticky lg:top-20">
-          <CurveTradePanel detail={detail} onTraded={refresh} />
+          <CurveTradePanel detail={detail} onTraded={refresh} initialBuyAmount={initialBuyAmount} />
           <CurveInfoCard detail={detail} trades={activity?.trades} logo={logo} />
           <CurveReferralCard detail={detail} />
         </aside>

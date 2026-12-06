@@ -19,14 +19,15 @@ const DEFAULT_SLIPPAGE_PERCENT = 1;
 interface CurveTradePanelProps {
   detail: CurveDetail;
   onTraded: () => void;
+  initialBuyAmount?: string;
 }
 
-export default function CurveTradePanel({ detail, onTraded }: CurveTradePanelProps) {
+export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '' }: CurveTradePanelProps) {
   const { wallet } = useDexContext();
   const [slippagePercent, setSlippagePercent] = useState(DEFAULT_SLIPPAGE_PERCENT);
   const account = wallet.address;
   const [side, setSide] = useState<TradeSide>('buy');
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialBuyAmount);
   const [pending, setPending] = useState<'trade' | 'approve' | null>(null);
 
   const symbol = detail.symbol ?? 'TOKEN';

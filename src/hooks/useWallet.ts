@@ -15,13 +15,19 @@ interface WalletState {
   balance: string;
 }
 
-function getWalletProvider(type: WalletType): any {
+export function getWalletProvider(type: WalletType): any {
   const w = window as any;
+  const injectedProviders = Array.isArray(w.ethereum?.providers)
+    ? w.ethereum.providers
+    : w.ethereum
+      ? [w.ethereum]
+      : [];
+
   switch (type) {
-    case 'metamask': return w.ethereum?.isMetaMask ? w.ethereum : w.ethereum;
-    case 'okx': return w.okxwallet;
-    case 'rabby': return w.rabby || (w.ethereum?.isRabby ? w.ethereum : null);
-    case 'bitget': return w.bitkeep?.ethereum || w.bitget?.ethereum;
+    case 'metamask': return injectedProviders.find((provider: any) => provider.isMetaMask) || null;
+    case 'okx': return w.okxwallet || null;
+    case 'rabby': return w.rabby || injectedProviders.find((provider: any) => provider.isRabby) || null;
+    case 'bitget': return w.bitkeep?.ethereum || w.bitget?.ethereum || null;
     default: return null;
   }
 }
