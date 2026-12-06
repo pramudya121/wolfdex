@@ -28,7 +28,7 @@ export const Route = createFileRoute('/token/$address')({
   notFoundComponent: () => (
     <div className="text-center py-20">
       <h1 className="text-2xl font-bold mb-2">Token not found</h1>
-      <Link to="/market" className="text-wolf-pink underline">Back to Market</Link>
+      <Link to="/launchpad" className="text-wolf-pink underline">Back to Launchpad</Link>
     </div>
   ),
 });

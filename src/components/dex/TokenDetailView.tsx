@@ -146,8 +146,6 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
   return (
     <div className="max-w-6xl mx-auto px-4 pt-6 pb-24">
       <div className="mb-4 flex items-center gap-3 text-xs">
-        <Link to="/market" className="text-muted-foreground hover:text-wolf-pink transition-colors">← Market</Link>
-        <span className="text-wolf-border">·</span>
         <Link to="/launchpad" className="text-muted-foreground hover:text-wolf-pink transition-colors">Launchpad</Link>
       </div>
 
