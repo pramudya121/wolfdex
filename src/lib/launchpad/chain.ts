@@ -124,10 +124,17 @@ export interface LaunchTokenSummary {
   decimals: number;
   totalSupply: BigNumber | null;
   priceWei: BigNumber | null;
+  marketCapWei: BigNumber | null;
   raisedWei: BigNumber | null;
   progress: number | null;
   graduated: boolean | null;
   graduationReady: boolean | null;
+}
+
+/** Market cap in native units: price per whole token multiplied by total supply. */
+function marketCapWei(priceWei: BigNumber | null, totalSupply: BigNumber | null, decimals: number): BigNumber | null {
+  if (!priceWei || !totalSupply) return null;
+  return priceWei.mul(totalSupply).div(ethers.BigNumber.from(10).pow(decimals));
 }
 
 async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
@@ -158,6 +165,7 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     decimals: Number(identity.decimals ?? 18),
     totalSupply: identity.totalSupply,
     priceWei: market?.price ?? null,
+    marketCapWei: marketCapWei(market?.price ?? null, identity.totalSupply, Number(identity.decimals ?? 18)),
     raisedWei: market?.raised ?? null,
     progress: clampPercent(market?.progress),
     graduated: market?.graduated ?? null,
