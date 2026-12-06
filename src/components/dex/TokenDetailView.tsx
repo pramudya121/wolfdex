@@ -220,12 +220,8 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
           <div className="w-full text-left sm:w-auto sm:text-right shrink-0">
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Price</div>
             <div className="text-2xl font-black font-mono">
-              {market && market.priceUsd > 0
-                ? fmtUsd(market.priceUsd)
-                : market && market.price > 0 ? fmt(market.price, 8) : '—'}
-              <span className="text-[11px] text-muted-foreground ml-1">
-                {market && market.priceUsd > 0 ? 'USDC' : CHAIN_CONFIG.symbol}
-              </span>
+              {market && market.priceUsd > 0 ? fmtUsd(market.priceUsd) : '—'}
+              <span className="text-[11px] text-muted-foreground ml-1">{' USD'}</span>
             </div>
             <div className="text-[11px] font-mono text-muted-foreground">
               {market && market.price > 0 ? `${fmt(market.price, 8)} ${CHAIN_CONFIG.symbol}` : 'no pool price yet'}

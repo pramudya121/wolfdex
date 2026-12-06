@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
+import { ethers } from "ethers";
 import { Star, TrendingDown, TrendingUp } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
-import { fmtCompactEth, fmtEth, shortAddress } from "@/lib/launchpad/format";
+import { fmtAmount, fmtCompactEth, fmtEth, shortAddress } from "@/lib/launchpad/format";
 import { FALLBACK_TOKEN_LOGO } from "./ui";
 
 interface LaunchTokenTableProps {
@@ -10,13 +11,14 @@ interface LaunchTokenTableProps {
   logos: Map<string, string>;
   watched: ReadonlySet<string>;
   onToggleWatch: (address: string) => void;
+  nativeUsd: number;
 }
 
 const columns = [
   "#",
   "Coin",
-  "Market cap",
-  "Price",
+  "Market cap · USD",
+  "Price · USD",
   "24h trades",
   "Curve progress",
   "24h change",
@@ -29,6 +31,7 @@ export default function LaunchTokenTable({
   logos,
   watched,
   onToggleWatch,
+  nativeUsd,
 }: LaunchTokenTableProps) {
   return (
     <div className="overflow-x-auto rounded-xl border border-wolf-border/40 bg-wolf-surface/40">
@@ -52,7 +55,11 @@ export default function LaunchTokenTable({
             const symbol = token.symbol ? `$${token.symbol}` : "—";
             const change = token.change24hPercent;
             const positive = (change ?? 0) >= 0;
-            const progress = Math.max(0, Math.min(100, token.progress ?? 0));
+            const progress = token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
+            const nativePrice = token.priceWei ? Number(ethers.utils.formatUnits(token.priceWei, token.decimals)) : null;
+            const priceUsd = nativePrice !== null && nativeUsd > 0 ? nativePrice * nativeUsd : null;
+            const nativeMarketCap = token.marketCapWei ? Number(ethers.utils.formatEther(token.marketCapWei)) : null;
+            const marketCapUsd = nativeMarketCap !== null && nativeUsd > 0 ? nativeMarketCap * nativeUsd : null;
             const isWatched = watched.has(key);
             return (
               <tr
@@ -66,6 +73,7 @@ export default function LaunchTokenTable({
                   <Link
                     to="/launchpad/$address"
                     params={{ address: token.token }}
+                    search={{ initialBuy: '' }}
                     className="flex min-w-0 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
                   >
                     <img
@@ -83,10 +91,12 @@ export default function LaunchTokenTable({
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold">
-                  {fmtCompactEth(token.marketCapWei)}
+                  <div>{marketCapUsd !== null ? `$${fmtAmount(marketCapUsd, 2)}` : 'USD unavailable'}</div>
+                  <div className="text-[10px] font-normal text-muted-foreground">{fmtCompactEth(token.marketCapWei)}</div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 font-mono">
-                  {fmtEth(token.priceWei, 8)}
+                  <div>{priceUsd !== null ? `$${fmtAmount(priceUsd, 8)} USD` : 'USD unavailable'}</div>
+                  <div className="text-[10px] text-muted-foreground">{fmtEth(token.priceWei, 8)}</div>
                 </td>
                 <td className="px-3 py-3 font-mono">{token.trades24h ?? "—"}</td>
                 <td className="min-w-36 px-3 py-3">
@@ -97,15 +107,15 @@ export default function LaunchTokenTable({
                       aria-label={`${name} curve progress`}
                       aria-valuemin={0}
                       aria-valuemax={100}
-                      aria-valuenow={progress}
+                      aria-valuenow={progress ?? undefined}
                     >
                       <div
                         className="h-full rounded-full bg-emerald-400"
-                        style={{ width: `${progress}%` }}
+                        style={{ width: `${progress ?? 0}%` }}
                       />
                     </div>
                     <span className="w-10 text-right font-mono text-[10px]">
-                      {progress.toFixed(0)}%
+                      {progress === null ? '—' : `${progress.toFixed(0)}%`}
                     </span>
                   </div>
                 </td>

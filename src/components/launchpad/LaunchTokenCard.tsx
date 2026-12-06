@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router';
+import { ethers } from 'ethers';
 import { Star, TrendingDown, TrendingUp } from 'lucide-react';
 import type { LaunchTokenSummary } from '@/lib/launchpad/chain';
-import { fmtCompactEth, fmtEth, shortAddress } from '@/lib/launchpad/format';
-import { Badge, FALLBACK_TOKEN_LOGO } from './ui';
+import { fmtAmount, fmtCompactEth, fmtEth, shortAddress } from '@/lib/launchpad/format';
+import { Badge, FALLBACK_TOKEN_LOGO, ProgressBar } from './ui';
 
 interface LaunchTokenCardProps {
   token: LaunchTokenSummary;
@@ -10,28 +11,36 @@ interface LaunchTokenCardProps {
   registryLogo: string | null;
   isWatched: boolean;
   onToggleWatch: (address: string) => void;
+  nativeUsd: number;
 }
 
-export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, onToggleWatch }: LaunchTokenCardProps) {
+export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, onToggleWatch, nativeUsd }: LaunchTokenCardProps) {
   const name = token.name ?? 'Unknown token';
   const symbol = token.symbol ? `$${token.symbol}` : '—';
-  const status = token.graduated
-    ? { tone: 'graduated' as const, label: 'Graduated' }
-    : token.graduationReady
-      ? { tone: 'warn' as const, label: 'Ready' }
-      : { tone: 'live' as const, label: 'Bonding' };
-  const progress = token.progress === null ? 0 : Math.max(0, Math.min(100, token.progress));
+  const status = token.graduated === null
+    ? { tone: 'neutral' as const, label: 'Status unavailable' }
+    : token.graduated
+      ? { tone: 'graduated' as const, label: 'Graduated' }
+      : token.graduationReady
+        ? { tone: 'warn' as const, label: 'Ready' }
+        : { tone: 'live' as const, label: 'Bonding' };
+  const progress = token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
   const change = token.change24hPercent;
   const isUp = change !== null && change >= 0;
   const ChangeIcon = isUp ? TrendingUp : TrendingDown;
   const changeLabel = change === null ? '—' : `${isUp ? '+' : ''}${change.toFixed(2)}%`;
   const changeClass = change === null ? 'text-muted-foreground' : isUp ? 'text-emerald-400' : 'text-wolf-red';
+  const nativePrice = token.priceWei ? Number(ethers.utils.formatUnits(token.priceWei, token.decimals)) : null;
+  const priceUsd = nativePrice !== null && nativeUsd > 0 ? nativePrice * nativeUsd : null;
+  const nativeMarketCap = token.marketCapWei ? Number(ethers.utils.formatEther(token.marketCapWei)) : null;
+  const marketCapUsd = nativeMarketCap !== null && nativeUsd > 0 ? nativeMarketCap * nativeUsd : null;
 
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-lg border border-wolf-border/40 bg-wolf-surface/50 transition-colors hover:border-wolf-red/50 focus-within:border-wolf-red/60">
       <Link
         to="/launchpad/$address"
         params={{ address: token.token }}
+        search={{ initialBuy: '' }}
         aria-label={`Open ${name} (${symbol})`}
         className="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
       />
@@ -67,7 +76,7 @@ export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, 
         </div>
 
         <div className="flex items-baseline justify-between gap-2">
-          <span className="truncate font-mono text-[13px] font-bold">{fmtCompactEth(token.marketCapWei)}</span>
+          <span className="truncate font-mono text-[13px] font-bold">{marketCapUsd !== null ? `$${fmtAmount(marketCapUsd, 2)}` : 'USD unavailable'}</span>
           <span className={`flex shrink-0 items-center gap-0.5 font-mono text-[11px] ${changeClass}`}>
             {change === null ? null : <ChangeIcon className="h-3 w-3" aria-hidden="true" />}
             {changeLabel}
@@ -77,7 +86,8 @@ export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, 
         <dl className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
           <div className="min-w-0 truncate">
             <dt className="sr-only">Price</dt>
-            <dd className="truncate font-mono">{fmtEth(token.priceWei, 8)}</dd>
+            <dd className="truncate font-mono">{priceUsd !== null ? `$${fmtAmount(priceUsd, 8)} USD` : 'USD unavailable'}</dd>
+            <dd className="truncate font-mono text-[9px]">{fmtEth(token.priceWei, 8)}</dd>
           </div>
           <div className="shrink-0">
             <dt className="inline">Trades 24h </dt>
@@ -86,22 +96,9 @@ export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, 
         </dl>
 
         <div className="mt-auto pt-1">
-          <div
-            role="progressbar"
-            aria-label={`${name} bonding progress`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-            className="h-1 overflow-hidden rounded-full bg-wolf-border/40"
-          >
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-wolf-red to-wolf-pink transition-[width] duration-500"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+          <ProgressBar value={progress} label={`${name} bonding progress`} />
           <div className="mt-1.5 flex justify-between gap-2 text-[10px] text-muted-foreground">
             <span className="truncate font-mono">by {shortAddress(token.creator)}</span>
-            <span className="shrink-0 font-mono">{progress.toFixed(1)}%</span>
           </div>
         </div>
       </div>

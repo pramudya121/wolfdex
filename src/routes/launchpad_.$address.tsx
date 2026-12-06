@@ -2,6 +2,9 @@ import { createFileRoute } from '@tanstack/react-router';
 import LaunchTokenDetailView from '@/components/launchpad/LaunchTokenDetailView';
 
 export const Route = createFileRoute('/launchpad_/$address')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    initialBuy: typeof search.initialBuy === 'string' ? search.initialBuy : '',
+  }),
   head: () => ({
     meta: [
       { title: 'Bonding Curve Token | WOLFDEX' },
@@ -16,5 +19,6 @@ export const Route = createFileRoute('/launchpad_/$address')({
 
 function LaunchTokenRoute() {
   const { address } = Route.useParams();
-  return <LaunchTokenDetailView address={address} />;
+  const { initialBuy } = Route.useSearch();
+  return <LaunchTokenDetailView address={address} initialBuyAmount={initialBuy} />;
 }

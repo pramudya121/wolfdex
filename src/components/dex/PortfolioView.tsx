@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { ethers } from 'ethers';
@@ -11,6 +11,7 @@ import NumberTicker from './ui/NumberTicker';
 import SendTokenModal from './SendTokenModal';
 import { WolfSkeleton, WolfSkeletonOrb, WolfSkeletonCard } from './ui/WolfSkeleton';
 import { usePortfolioPnL } from '@/hooks/usePortfolioPnL';
+import { useMarketData } from '@/hooks/useMarketData';
 import TxHistoryPopover from './TxHistoryPopover';
 
 interface TokenBalance {
@@ -37,6 +38,11 @@ export default function PortfolioView({
   getTokenBalance: (addr: string) => Promise<string>;
 }) {
   const { wallet, dex, farming, setShowAgent, getCachedPairsWithInfo } = useDexContext();
+  const { tokens: marketTokens, nativeUsd } = useMarketData();
+  const marketPricesRef = useRef(new Map(marketTokens.map((token) => [token.address.toLowerCase(), token.priceUsd])));
+  marketPricesRef.current = new Map(marketTokens.map((token) => [token.address.toLowerCase(), token.priceUsd]));
+  const nativeUsdRef = useRef(nativeUsd);
+  nativeUsdRef.current = nativeUsd;
   const [balances, setBalances] = useState<TokenBalance[]>([]);
   const [lpPositions, setLpPositions] = useState<LPPosition[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,8 +70,6 @@ export default function PortfolioView({
     }
     return Object.values(map);
   }, [farming.pools, farming.userInfos]);
-
-  const totalFarmStake = useMemo(() => userFarmStakes.reduce((s, x) => s + parseFloat(x.info!.amount), 0), [userFarmStakes]);
 
   const harvestAll = useCallback(async () => {
     const harvestable = farming.pools.filter(p => {
@@ -96,10 +100,15 @@ export default function PortfolioView({
         const bal = balsRaw[i] || '0';
         const b = parseFloat(bal);
         // Show every non-zero balance, no matter how small
-        if (b > 0) bals.push({ token, balance: bal, value: b });
+        if (b > 0) {
+          const priceUsd = token.isNative
+            ? nativeUsdRef.current
+            : marketPricesRef.current.get(token.address.toLowerCase()) ?? 0;
+          bals.push({ token, balance: bal, value: priceUsd > 0 ? b * priceUsd : 0 });
+        }
       });
       setBalances(bals);
-      setTotalValue(bals.reduce((s, b) => s + b.value, 0));
+      setTotalValue(bals.reduce((sum, balance) => sum + balance.value, 0));
 
       // 2) LP positions — reuse cached pair list (no extra factory probing)
       try {
@@ -126,7 +135,9 @@ export default function PortfolioView({
           }
         });
         setLpPositions(lps);
-      } catch {}
+      } catch {
+        // Keep the token portfolio usable if the optional LP scan fails.
+      }
     } catch (e) {
       console.error('[Portfolio] load failed', e);
     } finally { setLoading(false); }
@@ -178,8 +189,25 @@ export default function PortfolioView({
           <h1 className="text-3xl sm:text-4xl font-black wolf-gradient-text mb-1">Portfolio</h1>
           <p className="text-muted-foreground text-sm">Your tokens, liquidity positions, and recent activity</p>
         </div>
-        <TxHistoryPopover />
+        <div id="activity"><TxHistoryPopover /></div>
       </div>
+
+      <nav aria-label="Portfolio sections" className="mb-6 flex flex-wrap gap-2 rounded-2xl border border-wolf-border/40 bg-wolf-surface/60 p-2">
+        {[
+          { id: 'assets', label: 'Assets' },
+          { id: 'liquidity', label: 'Liquidity' },
+          { id: 'farming', label: 'Farming' },
+          { id: 'activity', label: 'Activity' },
+        ].map((section) => (
+          <a
+            key={section.id}
+            href={`#${section.id}`}
+            className="rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-wolf-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
+          >
+            {section.label}
+          </a>
+        ))}
+      </nav>
 
       {/* Pending rewards (real, aggregated from all farms) */}
       <div className="wolf-card rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -214,7 +242,7 @@ export default function PortfolioView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <BorderBeam className="col-span-2 lg:col-span-1" rounded="rounded-xl">
           <div className="wolf-stat-card rounded-xl p-4">
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">💰 Portfolio Value</div>
+            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Token value · USD</div>
             <div className="text-2xl font-black mt-1">
               <NumberTicker value={totalValue} prefix="$" decimals={4} />
             </div>
@@ -228,7 +256,7 @@ export default function PortfolioView({
         {[
           { icon: '🪙', label: 'Tokens', num: balances.length, isNum: true },
           { icon: '📈', label: `PnL (${pnl.tradeCount} trades)`, num: pnl.realizedTotal, isNum: true, signed: true },
-          { icon: '🌾', label: 'Farming', num: 0, value: '$0.00' },
+          { icon: '🌾', label: 'Farming', num: 0, value: `${userFarmStakes.length} active position${userFarmStakes.length === 1 ? '' : 's'}` },
         ].map(s => (
           <BorderBeam key={s.label} rounded="rounded-xl">
             <div className="wolf-stat-card rounded-xl p-4">
@@ -246,10 +274,9 @@ export default function PortfolioView({
       <div className="mb-6">
         <h3 className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Asset Breakdown</h3>
         <div className="flex gap-3 text-xs flex-wrap">
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#e040a0' }} /> Tokens {balances.length > 0 ? '100' : '0'}%</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#f0b429' }} /> Liquidity {lpPositions.length > 0 ? '~' : '0'}%</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#10b981' }} /> Staking 0%</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#8b5cf6' }} /> Farming 0%</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#e040a0' }} /> Tokens {balances.length}</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#f0b429' }} /> Liquidity positions {lpPositions.length}</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#8b5cf6' }} /> Farming positions {userFarmStakes.length}</span>
         </div>
       </div>
 
@@ -271,7 +298,7 @@ export default function PortfolioView({
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
             <div className="wolf-card rounded-xl p-4">
-              <h3 className="font-bold text-sm mb-3">📈 Portfolio History</h3>
+              <h3 className="font-bold text-sm mb-3">Token value history · USD</h3>
               <ResponsiveContainer width="100%" height={180}>
                 <AreaChart data={historyData}>
                   <defs>
@@ -308,8 +335,8 @@ export default function PortfolioView({
                 ))}
               </div>
             </div>
-            <div className="wolf-card rounded-xl p-4">
-              <h3 className="font-bold text-sm mb-3">🍩 LP Allocation</h3>
+            <div id="liquidity" className="wolf-card rounded-xl p-4 scroll-mt-24">
+              <h3 className="font-bold text-sm mb-3">LP Allocation</h3>
               {lpPieData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={180}>
                   <PieChart>
@@ -331,10 +358,10 @@ export default function PortfolioView({
           </div>
 
           {/* Token balances & Quick actions */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div id="assets" className="grid grid-cols-1 lg:grid-cols-3 gap-4 scroll-mt-24">
             <div className="wolf-card rounded-xl p-4 lg:col-span-2">
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-sm">🪙 Token Balances</h3>
+                <h3 className="font-bold text-sm">Token Balances</h3>
                 <button onClick={loadPortfolio} className="text-xs text-muted-foreground hover:text-foreground">🔄</button>
               </div>
               <div className="space-y-1">
@@ -350,7 +377,7 @@ export default function PortfolioView({
                     <div className="flex items-center gap-3">
                       <div className="text-right">
                         <div className="font-bold text-sm">{parseFloat(b.balance).toFixed(4)}</div>
-                        <div className="text-[10px] text-muted-foreground">${b.value.toFixed(4)}</div>
+                        <div className="text-[10px] text-muted-foreground">{b.value > 0 ? `$${b.value.toFixed(4)}` : 'USD price unavailable'}</div>
                       </div>
                       <button
                         onClick={() => { setSendInitToken(b.token); setSendOpen(true); }}
@@ -400,7 +427,7 @@ export default function PortfolioView({
           </div>
 
           {/* My Farm Stakes — auto-refreshes via shared farming context */}
-          <div className="wolf-card rounded-xl p-4 mt-4">
+          <div id="farming" className="wolf-card rounded-xl p-4 mt-4 scroll-mt-24">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
               <h3 className="font-bold text-sm flex items-center gap-2">🌾 My Farm Stakes
                 {userFarmStakes.length > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-wolf-pink/20 text-wolf-pink">{userFarmStakes.length}</span>}
@@ -413,7 +440,7 @@ export default function PortfolioView({
                 </span>
               </h3>
               <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
-                <span>Total staked: <span className="text-foreground font-bold">{totalFarmStake.toLocaleString(undefined, { maximumFractionDigits: 4 })}</span></span>
+                <span>{userFarmStakes.length} active farming position{userFarmStakes.length === 1 ? '' : 's'}</span>
                 <button onClick={() => farming.refresh()} className="hover:text-foreground" title="Refresh now">🔄</button>
                 <Link to="/farming" className="text-wolf-pink hover:underline font-medium">Open farms →</Link>
               </div>
