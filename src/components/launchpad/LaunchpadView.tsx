@@ -1,38 +1,41 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import type { BigNumber } from 'ethers';
-import { Plus, Settings2, X } from 'lucide-react';
-import TextGenerateEffect from '@/components/dex/ui/TextGenerateEffect';
-import { useDexContext } from '@/context/DexContext';
-import { useFactoryInfo, useLaunchpadTokens } from '@/hooks/useLaunchpad';
-import { useLaunchpadRegistry } from '@/hooks/useLaunchpadRegistry';
-import type { LaunchTokenSummary } from '@/lib/launchpad/chain';
-import { fmtEth, sameAddress } from '@/lib/launchpad/format';
-import CreateTokenPanel from './CreateTokenPanel';
-import LaunchTokenCard from './LaunchTokenCard';
-import { Notice, Skeleton, Stat, secondaryButtonClass } from './ui';
+import { useCallback, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import type { BigNumber } from "ethers";
+import { Grid2X2, List, Plus, Settings2, X } from "lucide-react";
+import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
+import { useDexContext } from "@/context/DexContext";
+import { useFactoryInfo, useLaunchpadTokens } from "@/hooks/useLaunchpad";
+import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
+import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
+import { fmtEth, sameAddress } from "@/lib/launchpad/format";
+import CreateTokenPanel from "./CreateTokenPanel";
+import LaunchTokenCard from "./LaunchTokenCard";
+import LaunchTokenTable from "./LaunchTokenTable";
+import LaunchpadTrendingPanel from "./LaunchpadTrendingPanel";
+import { Notice, Skeleton, Stat, secondaryButtonClass } from "./ui";
 
-type MarketFilter = 'all' | 'bonding' | 'graduated' | 'watchlist' | 'mine';
-type MarketSort = 'marketCap' | 'raised' | 'progress' | 'newest';
+type MarketFilter = "all" | "bonding" | "graduated" | "trending" | "watchlist" | "mine";
+type MarketSort = "marketCap" | "raised" | "progress" | "newest";
+type ViewMode = "grid" | "table";
 
 const FILTERS: Array<{ id: MarketFilter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'bonding', label: 'Bonding' },
-  { id: 'graduated', label: 'Graduated' },
-  { id: 'watchlist', label: 'Watchlist' },
-  { id: 'mine', label: 'My launches' },
+  { id: "all", label: "All" },
+  { id: "bonding", label: "Bonding" },
+  { id: "graduated", label: "Graduated" },
+  { id: "trending", label: "Trending" },
+  { id: "watchlist", label: "Watchlist" },
+  { id: "mine", label: "My launches" },
 ];
 
 const SORTS: Array<{ id: MarketSort; label: string }> = [
-  { id: 'marketCap', label: 'Market cap' },
-  { id: 'raised', label: 'Raised' },
-  { id: 'progress', label: 'Progress' },
-  { id: 'newest', label: 'Newest' },
+  { id: "marketCap", label: "Market cap" },
+  { id: "raised", label: "Raised" },
+  { id: "progress", label: "Progress" },
+  { id: "newest", label: "Newest" },
 ];
 
 const PAGE_SIZE = 24;
 
-/** Larger values first; missing values sink to the end. */
 function byDescending(a: BigNumber | null, b: BigNumber | null): number {
   if (!a || !b) return a ? -1 : b ? 1 : 0;
   if (a.eq(b)) return 0;
@@ -41,13 +44,13 @@ function byDescending(a: BigNumber | null, b: BigNumber | null): number {
 
 function sortLaunches(launches: LaunchTokenSummary[], sort: MarketSort): LaunchTokenSummary[] {
   switch (sort) {
-    case 'marketCap':
+    case "marketCap":
       return [...launches].sort((a, b) => byDescending(a.marketCapWei, b.marketCapWei));
-    case 'raised':
+    case "raised":
       return [...launches].sort((a, b) => byDescending(a.raisedWei, b.raisedWei));
-    case 'progress':
+    case "progress":
       return [...launches].sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1));
-    case 'newest':
+    case "newest":
       return launches;
   }
 }
@@ -58,10 +61,11 @@ export default function LaunchpadView() {
   const { data: factory } = useFactoryInfo();
   const { tokens: registryTokens } = useLaunchpadRegistry();
   const [createOpen, setCreateOpen] = useState(false);
-  const [filter, setFilter] = useState<MarketFilter>('all');
-  const [sort, setSort] = useState<MarketSort>('marketCap');
-  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<MarketFilter>("all");
+  const [sort, setSort] = useState<MarketSort>("marketCap");
+  const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [watchlist, setWatchlist] = useState<ReadonlySet<string>>(() => new Set());
 
   const launches = useMemo(() => tokens ?? [], [tokens]);
@@ -69,24 +73,34 @@ export default function LaunchpadView() {
     () => new Map(registryTokens.map((r) => [r.address.toLowerCase(), r.logo_url])),
     [registryTokens],
   );
+  const sortedForRank = useMemo(() => sortLaunches(launches, "marketCap"), [launches]);
   const rankByAddress = useMemo(
-    () => new Map(sortLaunches(launches, 'marketCap').map((t, index) => [t.token.toLowerCase(), index + 1])),
-    [launches],
+    () => new Map(sortedForRank.map((t, index) => [t.token.toLowerCase(), index + 1])),
+    [sortedForRank],
   );
   const graduatedCount = launches.filter((t) => t.graduated).length;
-  const myLaunchCount = wallet.address ? launches.filter((t) => sameAddress(t.creator, wallet.address)).length : null;
+  const myLaunchCount = wallet.address
+    ? launches.filter((t) => sameAddress(t.creator, wallet.address)).length
+    : null;
   const watchedCount = launches.filter((t) => watchlist.has(t.token.toLowerCase())).length;
+  const trendingCount = launches.filter((t) => t.change24hPercent !== null).length;
 
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     const matches = launches.filter((t) => {
-      if (filter === 'bonding' && t.graduated) return false;
-      if (filter === 'graduated' && !t.graduated) return false;
-      if (filter === 'watchlist' && !watchlist.has(t.token.toLowerCase())) return false;
-      if (filter === 'mine' && !sameAddress(t.creator, wallet.address)) return false;
+      if (filter === "bonding" && t.graduated) return false;
+      if (filter === "graduated" && !t.graduated) return false;
+      if (filter === "trending" && t.change24hPercent === null) return false;
+      if (filter === "watchlist" && !watchlist.has(t.token.toLowerCase())) return false;
+      if (filter === "mine" && !sameAddress(t.creator, wallet.address)) return false;
       if (!query) return true;
       return [t.token, t.name, t.symbol].some((field) => field?.toLowerCase().includes(query));
     });
+    if (filter === "trending") {
+      return [...matches].sort(
+        (a, b) => (b.change24hPercent ?? -Infinity) - (a.change24hPercent ?? -Infinity),
+      );
+    }
     return sortLaunches(matches, sort);
   }, [launches, filter, sort, search, watchlist, wallet.address]);
 
@@ -119,20 +133,29 @@ export default function LaunchpadView() {
 
   return (
     <div className="relative mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 pb-20">
-      <header className="text-center mb-10 relative">
-        <div className="spotlight w-[600px] h-[260px] -top-10 left-1/2 -translate-x-1/2 pointer-events-none" aria-hidden="true" />
-        <h1 className="text-4xl sm:text-5xl font-black wolf-gradient-text mb-3 relative z-10">
+      <header className="relative mb-10 text-center">
+        <div
+          className="spotlight pointer-events-none absolute -top-10 left-1/2 h-[260px] w-[600px] -translate-x-1/2"
+          aria-hidden="true"
+        />
+        <h1 className="wolf-gradient-text relative z-10 mb-3 text-4xl font-black sm:text-5xl">
           Bonding Curve Launchpad
         </h1>
-        <p className="text-muted-foreground max-w-xl mx-auto relative z-10">
-          <TextGenerateEffect text="Launch a token on a bonding curve, trade it instantly, and follow it to graduation." delay={0.3} />
+        <p className="relative z-10 mx-auto max-w-xl text-muted-foreground">
+          <TextGenerateEffect
+            text="Launch a token on a bonding curve, trade it instantly, and follow it to graduation."
+            delay={0.3}
+          />
         </p>
       </header>
 
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+      <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Launches" value={String(factory?.allTokensLength ?? launches.length)} />
         <Stat label="Graduated" value={String(graduatedCount)} hint="Among the latest launches" />
-        <Stat label="Your launches" value={myLaunchCount === null ? 'Connect wallet' : String(myLaunchCount)} />
+        <Stat
+          label="Your launches"
+          value={myLaunchCount === null ? "Connect wallet" : String(myLaunchCount)}
+        />
         <Stat label="Creation fee" value={fmtEth(factory?.creationFee ?? null, 4)} />
       </dl>
 
@@ -144,20 +167,21 @@ export default function LaunchpadView() {
             aria-label="Close launch form"
             className="absolute right-4 top-4 z-10 rounded-lg p-1.5 text-muted-foreground hover:text-foreground"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="size-4" aria-hidden="true" />
           </button>
           <CreateTokenPanel onLaunched={handleLaunched} />
         </div>
       )}
 
       <section aria-labelledby="market-heading" className="min-w-0">
-        <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="market-heading" className="text-xl font-bold">
               Market
             </h2>
             <p className="text-xs text-muted-foreground">
-              {visible.length} of {launches.length} launches · ranked by market cap
+              {visible.length} of {launches.length} launches ·{" "}
+              {filter === "trending" ? "ranked by 24h change" : "ranked by market cap"}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -166,23 +190,36 @@ export default function LaunchpadView() {
               aria-expanded={createOpen}
               aria-controls="create-token-panel"
               onClick={() => setCreateOpen((open) => !open)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-wolf-red to-wolf-pink text-white transition-opacity hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-wolf-red to-wolf-pink px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="size-4" aria-hidden="true" />
               Launch token
             </button>
-            <Link to="/launchpad/controls" className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}>
-              <Settings2 className="h-4 w-4" aria-hidden="true" />
+            <Link
+              to="/launchpad/controls"
+              className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
+            >
+              <Settings2 className="size-4" aria-hidden="true" />
               Controls
             </Link>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          <div role="group" aria-label="Filter launches" className="flex flex-wrap gap-1 p-1 rounded-xl bg-wolf-surface">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Filter launches"
+            className="flex flex-wrap gap-1 rounded-xl bg-wolf-surface p-1"
+          >
             {FILTERS.map((option) => {
-              const disabled = option.id === 'mine' && !wallet.address;
-              const label = option.id === 'watchlist' && watchedCount > 0 ? `${option.label} ${watchedCount}` : option.label;
+              const disabled = option.id === "mine" && !wallet.address;
+              const count =
+                option.id === "watchlist"
+                  ? watchedCount
+                  : option.id === "trending"
+                    ? trendingCount
+                    : null;
+              const label = count !== null && count > 0 ? `${option.label} ${count}` : option.label;
               return (
                 <button
                   key={option.id}
@@ -190,16 +227,13 @@ export default function LaunchpadView() {
                   aria-pressed={filter === option.id}
                   disabled={disabled}
                   onClick={() => selectFilter(option.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    filter === option.id ? 'bg-wolf-red/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${filter === option.id ? "bg-wolf-red/20 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {label}
                 </button>
               );
             })}
           </div>
-
           <label htmlFor="market-sort" className="sr-only">
             Sort launches
           </label>
@@ -207,7 +241,7 @@ export default function LaunchpadView() {
             id="market-sort"
             value={sort}
             onChange={(event) => setSort(event.target.value as MarketSort)}
-            className="px-3 py-2 rounded-xl bg-wolf-surface border border-wolf-border/40 focus:border-wolf-red/60 focus:outline-none text-sm"
+            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none"
           >
             {SORTS.map((option) => (
               <option key={option.id} value={option.id}>
@@ -215,26 +249,57 @@ export default function LaunchpadView() {
               </option>
             ))}
           </select>
-
+          <div
+            role="group"
+            aria-label="Market display"
+            className="flex rounded-xl border border-wolf-border/40 bg-wolf-surface p-1"
+          >
+            <button
+              type="button"
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
+              onClick={() => setViewMode("grid")}
+              className={`rounded-lg p-1.5 ${viewMode === "grid" ? "bg-wolf-red/20 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <Grid2X2 className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Table view"
+              aria-pressed={viewMode === "table"}
+              onClick={() => setViewMode("table")}
+              className={`rounded-lg p-1.5 ${viewMode === "table" ? "bg-wolf-red/20 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <List className="size-4" aria-hidden="true" />
+            </button>
+          </div>
           <label htmlFor="market-search" className="sr-only">
-            Search launches
+            Search launches by token name, symbol, or address
           </label>
           <input
             id="market-search"
             type="search"
             value={search}
             onChange={(event) => changeSearch(event.target.value)}
-            placeholder="Search name, symbol, or address"
-            className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-wolf-surface border border-wolf-border/40 focus:border-wolf-red/60 focus:outline-none text-sm"
+            placeholder="Search tokens…"
+            className="w-full rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none sm:w-64 md:w-72"
           />
         </div>
+
+        {filter === "trending" && (
+          <LaunchpadTrendingPanel tokens={launches} logos={logoByAddress} />
+        )}
 
         {error && (
           <div className="mb-4">
             <Notice tone="error">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>Could not load launches from the factory.</span>
-                <button type="button" onClick={() => void mutate()} className={secondaryButtonClass}>
+                <button
+                  type="button"
+                  onClick={() => void mutate()}
+                  className={secondaryButtonClass}
+                >
                   Retry
                 </button>
               </div>
@@ -251,27 +316,46 @@ export default function LaunchpadView() {
         )}
 
         {tokens && visible.length === 0 && (
-          <Notice>{launches.length === 0 ? 'No bonding-curve tokens yet. Launch the first one.' : 'No launches match these filters.'}</Notice>
+          <Notice>
+            {launches.length === 0
+              ? "No bonding-curve tokens yet. Launch the first one."
+              : filter === "trending" && trendingCount === 0
+                ? "No 24-hour price movement has been observed yet."
+                : "No launches match these filters."}
+          </Notice>
         )}
 
-        {shown.length > 0 && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {shown.map((token) => (
-              <LaunchTokenCard
-                key={token.token}
-                token={token}
-                rank={rankByAddress.get(token.token.toLowerCase()) ?? 0}
-                registryLogo={logoByAddress.get(token.token.toLowerCase()) ?? null}
-                isWatched={watchlist.has(token.token.toLowerCase())}
-                onToggleWatch={toggleWatch}
-              />
-            ))}
-          </div>
-        )}
+        {shown.length > 0 &&
+          (viewMode === "table" ? (
+            <LaunchTokenTable
+              tokens={shown}
+              ranks={rankByAddress}
+              logos={logoByAddress}
+              watched={watchlist}
+              onToggleWatch={toggleWatch}
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              {shown.map((token) => (
+                <LaunchTokenCard
+                  key={token.token}
+                  token={token}
+                  rank={rankByAddress.get(token.token.toLowerCase()) ?? 0}
+                  registryLogo={logoByAddress.get(token.token.toLowerCase()) ?? null}
+                  isWatched={watchlist.has(token.token.toLowerCase())}
+                  onToggleWatch={toggleWatch}
+                />
+              ))}
+            </div>
+          ))}
 
         {visible.length > limit && (
           <div className="mt-6 flex justify-center">
-            <button type="button" onClick={() => setLimit((current) => current + PAGE_SIZE)} className={secondaryButtonClass}>
+            <button
+              type="button"
+              onClick={() => setLimit((current) => current + PAGE_SIZE)}
+              className={secondaryButtonClass}
+            >
               Show more ({visible.length - limit} left)
             </button>
           </div>

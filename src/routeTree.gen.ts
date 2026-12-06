@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AnalyticsRouteImport } from './routes/analytics'
 import { Route as CasinoRouteImport } from './routes/casino'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as DomainsRouteImport } from './routes/domains'
@@ -39,11 +38,6 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnalyticsRoute = AnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CasinoRoute = CasinoRouteImport.update({
@@ -140,7 +134,6 @@ const TokenAddressRoute = TokenAddressRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/analytics': typeof AnalyticsRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -163,7 +156,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/analytics': typeof AnalyticsRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -187,7 +179,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
-  '/analytics': typeof AnalyticsRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -212,7 +203,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
-    | '/analytics'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -235,7 +225,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
-    | '/analytics'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -258,7 +247,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
-    | '/analytics'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -282,7 +270,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
-  AnalyticsRoute: typeof AnalyticsRoute
   CasinoRoute: typeof CasinoRouteWithChildren
   DocsRoute: typeof DocsRoute
   DomainsRoute: typeof DomainsRoute
@@ -316,13 +303,6 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/analytics': {
-      id: '/analytics'
-      path: '/analytics'
-      fullPath: '/analytics'
-      preLoaderRoute: typeof AnalyticsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/casino': {
@@ -468,7 +448,6 @@ const CasinoRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
-  AnalyticsRoute: AnalyticsRoute,
   CasinoRoute: CasinoRouteWithChildren,
   DocsRoute: DocsRoute,
   DomainsRoute: DomainsRoute,

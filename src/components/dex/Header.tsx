@@ -18,7 +18,6 @@ const NAV_ITEMS = [
   { path: '/pools', label: 'Pools' },
   { path: '/farming', label: 'Farming' },
   { path: '/casino', label: 'Casino' },
-  { path: '/analytics', label: 'Analytics' },
   { path: '/portfolio', label: 'Portfolio' },
   { path: '/faucet', label: 'Faucet' },
   { path: '/ecosystem', label: 'Ecosystem' },
