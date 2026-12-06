@@ -13,7 +13,8 @@ import { Field, Notice, Panel, Stat, inputClass, primaryButtonClass, secondaryBu
 
 const QUICK_BUY_AMOUNTS = ['0.1', '0.5', '1'];
 const QUICK_SELL_PERCENTAGES = [25, 50, 100];
-const DEFAULT_SLIPPAGE_PERCENT = 0.5;
+const SLIPPAGE_PRESETS = [0.5, 1, 3, 5];
+const DEFAULT_SLIPPAGE_PERCENT = 1;
 
 interface CurveTradePanelProps {
   detail: CurveDetail;
@@ -21,7 +22,8 @@ interface CurveTradePanelProps {
 }
 
 export default function CurveTradePanel({ detail, onTraded }: CurveTradePanelProps) {
-  const { wallet, txSettings } = useDexContext();
+  const { wallet } = useDexContext();
+  const [slippagePercent, setSlippagePercent] = useState(DEFAULT_SLIPPAGE_PERCENT);
   const account = wallet.address;
   const [side, setSide] = useState<TradeSide>('buy');
   const [input, setInput] = useState('');
@@ -39,7 +41,7 @@ export default function CurveTradePanel({ detail, onTraded }: CurveTradePanelPro
   const { data: antiBotAllowed } = useAntiBotCheck(account, side === 'buy' ? amount : null);
 
   const quoteValue = amount && quote ? quote : null;
-  const slippageBps = Math.round((Number(txSettings.slippage) || DEFAULT_SLIPPAGE_PERCENT) * 100);
+  const slippageBps = Math.round(slippagePercent * 100);
   const minOut = quoteValue ? discountBps(quoteValue, slippageBps) : null;
   const needsApproval = side === 'sell' && !!amount && !!allowance && allowance.lt(amount);
 
@@ -183,10 +185,31 @@ export default function CurveTradePanel({ detail, onTraded }: CurveTradePanelPro
 
       <dl id="trade-quote" className="mt-5 grid grid-cols-2 gap-3">
         <Stat label="You receive (est.)" value={quoteText} />
-        <Stat label="Minimum received" value={minText} hint={`${txSettings.slippage}% slippage`} />
+        <Stat label="Minimum received" value={minText} hint={`${slippagePercent}% slippage`} />
         <Stat label="Curve fees" value={fmtPercentFromBps(feeBps)} />
         <Stat label="Token trading" value={detail.tradingEnabled ? 'Enabled' : 'Not enabled'} />
       </dl>
+
+      <fieldset className="mt-5">
+        <legend className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-2">Slippage tolerance</legend>
+        <div className="flex flex-wrap gap-2">
+          {SLIPPAGE_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={slippagePercent === preset}
+              onClick={() => setSlippagePercent(preset)}
+              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                slippagePercent === preset
+                  ? 'bg-wolf-red/20 border-wolf-red/40 text-foreground'
+                  : 'bg-wolf-surface border-wolf-border/40 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {preset}%
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       <div className="mt-5 space-y-3">
         {blockReason && <Notice tone="warn">{blockReason}</Notice>}
