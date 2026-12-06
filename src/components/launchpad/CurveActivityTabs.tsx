@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { ethers } from 'ethers';
 import { CHAIN_CONFIG, CONTRACTS } from '@/config/contracts';
 import { timeAgo } from '@/lib/launchpad/activity';
 import { isZeroAddress, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
@@ -13,12 +14,13 @@ import {
   shortAddress,
 } from '@/lib/launchpad/format';
 
-type TabId = 'transactions' | 'holders' | 'contract' | 'info';
-type SideFilter = 'all' | 'buy' | 'sell';
+type TabId = 'transactions' | 'holders' | 'community' | 'contract' | 'info';
+type SideFilter = 'all' | 'buy' | 'sell' | 'whales';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'transactions', label: 'Transactions' },
   { id: 'holders', label: 'Top holders' },
+  { id: 'community', label: 'Community' },
   { id: 'contract', label: 'Contract' },
   { id: 'info', label: 'Token info' },
 ];
@@ -27,10 +29,12 @@ const SIDE_FILTERS: { value: SideFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'buy', label: 'Buys' },
   { value: 'sell', label: 'Sells' },
+  { value: 'whales', label: 'Whales >1 zkLTC' },
 ];
 
 const MAX_ROWS = 50;
 const MAX_HOLDER_ROWS = 20;
+const WHALE_MIN_WEI = ethers.utils.parseEther('1');
 
 export default function CurveActivityTabs({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
   const [tab, setTab] = useState<TabId>('transactions');
@@ -60,6 +64,7 @@ export default function CurveActivityTabs({ detail, activity }: { detail: CurveD
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="p-4">
         {tab === 'transactions' && <TransactionsTable detail={detail} activity={activity} />}
         {tab === 'holders' && <HoldersList detail={detail} activity={activity} />}
+        {tab === 'community' && <CommunityPanel detail={detail} />}
         {tab === 'contract' && <ContractList detail={detail} />}
         {tab === 'info' && <TokenInfoList detail={detail} />}
       </div>
@@ -75,7 +80,11 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
     () =>
       [...(trades ?? [])]
         .reverse()
-        .filter((trade) => filter === 'all' || trade.side === filter)
+        .filter((trade) => {
+          if (filter === 'all') return true;
+          if (filter === 'whales') return trade.ethWei.gte(WHALE_MIN_WEI);
+          return trade.side === filter;
+        })
         .slice(0, MAX_ROWS),
     [trades, filter],
   );
@@ -208,6 +217,29 @@ function HoldersList({ detail, activity }: { detail: CurveDetail; activity: Curv
           );
         })}
       </ol>
+    </div>
+  );
+}
+
+function CommunityPanel({ detail }: { detail: CurveDetail }) {
+  const hasCreator = Boolean(detail.creator) && !isZeroAddress(detail.creator);
+
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted-foreground">No community links have been added for this token yet.</p>
+      {hasCreator && (
+        <p className="text-xs text-muted-foreground">
+          Creator:{' '}
+          <a
+            href={explorerAddressUrl(detail.creator)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-wolf-pink hover:underline"
+          >
+            {shortAddress(detail.creator)}
+          </a>
+        </p>
+      )}
     </div>
   );
 }
