@@ -118,11 +118,11 @@ export default function LaunchpadView() {
   };
 
   return (
-    <div className="relative mx-auto max-w-7xl px-4 pt-6 pb-20">
+    <div className="relative mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 pb-20">
       <header className="text-center mb-10 relative">
         <div className="spotlight w-[600px] h-[260px] -top-10 left-1/2 -translate-x-1/2 pointer-events-none" aria-hidden="true" />
         <h1 className="text-4xl sm:text-5xl font-black wolf-gradient-text mb-3 relative z-10">
-          <TextGenerateEffect text="Bonding Curve Launchpad" />
+          Bonding Curve Launchpad
         </h1>
         <p className="text-muted-foreground max-w-xl mx-auto relative z-10">
           <TextGenerateEffect text="Launch a token on a bonding curve, trade it instantly, and follow it to graduation." delay={0.3} />
