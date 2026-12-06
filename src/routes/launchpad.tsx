@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import LaunchpadView from '@/components/dex/LaunchpadView';
+import LaunchpadView from '@/components/launchpad/LaunchpadView';
 
 export const Route = createFileRoute('/launchpad')({
   head: () => ({

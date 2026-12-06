@@ -1,0 +1,92 @@
+import { ethers, type BigNumber } from 'ethers';
+import { CHAIN_CONFIG } from '@/config/contracts';
+
+export function fmtAmount(value: number | string, maxDigits = 4): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  const floor = 10 ** -maxDigits;
+  if (n !== 0 && Math.abs(n) < floor) {
+    return `<${floor.toLocaleString('en-US', { maximumFractionDigits: maxDigits })}`;
+  }
+  return n.toLocaleString('en-US', { maximumFractionDigits: maxDigits });
+}
+
+export function fmtEth(wei: BigNumber | null | undefined, maxDigits = 4): string {
+  if (!wei) return '—';
+  return `${fmtAmount(ethers.utils.formatEther(wei), maxDigits)} ${CHAIN_CONFIG.symbol}`;
+}
+
+export function fmtTokens(raw: BigNumber | null | undefined, decimals: number, maxDigits = 2): string {
+  if (!raw) return '—';
+  return fmtAmount(ethers.utils.formatUnits(raw, decimals), maxDigits);
+}
+
+export function fmtPercentFromBps(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '—';
+  return `${(bps / 100).toFixed(2)}%`;
+}
+
+export function fmtDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '—';
+  if (seconds <= 0) return '0s';
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  const parts = [days && `${days}d`, hours && `${hours}h`, minutes && `${minutes}m`].filter(Boolean);
+  return parts.length ? parts.join(' ') : `${seconds}s`;
+}
+
+export function fmtDate(unixSeconds: number | null | undefined): string {
+  if (!unixSeconds) return '—';
+  return new Date(unixSeconds * 1000).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function shortAddress(address?: string | null): string {
+  if (!address) return '—';
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+export function sameAddress(a?: string | null, b?: string | null): boolean {
+  return !!a && !!b && a.toLowerCase() === b.toLowerCase();
+}
+
+export function explorerAddressUrl(address: string): string {
+  return `${CHAIN_CONFIG.blockExplorer}/address/${address}`;
+}
+
+/** Parses a decimal amount into base units. Returns null for empty, invalid, or zero input. */
+export function parseAmount(input: string, decimals: number): BigNumber | null {
+  const trimmed = input.trim();
+  if (!trimmed || !/^\d*\.?\d*$/.test(trimmed) || trimmed === '.') return null;
+  try {
+    const value = ethers.utils.parseUnits(trimmed, decimals);
+    return value.gt(0) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Parses a non-negative whole number (bps, seconds, counts). Returns null when invalid. */
+export function parseWholeNumber(input: string): number | null {
+  const trimmed = input.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+/** Parses an admin native-token amount where zero is valid. Returns null when empty or invalid. */
+export function parseEthInput(input: string): BigNumber | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  try {
+    return ethers.utils.parseEther(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+export function daysToSeconds(days: string): number | null {
+  const parsed = Number(days.trim());
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  return Math.round(parsed * 86_400);
+}
