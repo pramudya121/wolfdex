@@ -143,8 +143,8 @@ export interface TradeWindow {
   change24hPercent: number | null;
 }
 
-/** Estimates the block range covering the last day from the observed block time of recent blocks. */
-async function blockRangeForLastDay(provider: ethers.providers.Provider) {
+/** Estimates the block range covering the given number of seconds from the observed block time of recent blocks. */
+export async function blockRangeForSeconds(provider: ethers.providers.Provider, seconds: number) {
   const latest = await provider.getBlockNumber();
   const sampleNumber = Math.max(0, latest - BLOCK_TIME_SAMPLE);
   const [head, sample] = await Promise.all([provider.getBlock(latest), provider.getBlock(sampleNumber)]);
@@ -160,7 +160,7 @@ async function blockRangeForLastDay(provider: ethers.providers.Provider) {
  */
 export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumber): Promise<TradeWindow | null> {
   const provider = getReadProvider();
-  const range = await safe(blockRangeForLastDay(provider));
+  const range = await safe(blockRangeForSeconds(provider, SECONDS_PER_DAY));
   if (!range) return null;
   const logs = await safe(
     provider.getLogs({ address: curve, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRADE_TOPICS] }),
@@ -177,7 +177,7 @@ export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumb
 }
 
 /** Market cap in native units: price per whole token multiplied by total supply. */
-function marketCapWei(priceWei: BigNumber | null, totalSupply: BigNumber | null, decimals: number): BigNumber | null {
+export function marketCapWei(priceWei: BigNumber | null, totalSupply: BigNumber | null, decimals: number): BigNumber | null {
   if (!priceWei || !totalSupply) return null;
   return priceWei.mul(totalSupply).div(ethers.BigNumber.from(10).pow(decimals));
 }
@@ -355,6 +355,85 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
         }
       : null,
   };
+}
+
+export const ACTIVITY_WINDOW_SECONDS = 7 * SECONDS_PER_DAY;
+const MAX_ACTIVITY_LOGS = 500;
+const MAX_HOLDER_CANDIDATES = 100;
+const tokenEvents = new ethers.utils.Interface(LAUNCH_TOKEN_ABI);
+const TRANSFER_TOPIC = tokenEvents.getEventTopic('Transfer');
+
+export interface CurveTrade {
+  side: TradeSide;
+  txHash: string;
+  account: string;
+  ethWei: BigNumber;
+  tokenAmount: BigNumber;
+  priceWei: BigNumber;
+  blockNumber: number;
+  timestamp: number;
+}
+
+export interface TokenHolder {
+  address: string;
+  balance: BigNumber;
+}
+
+export interface CurveActivity {
+  /** Ascending by block, so the earliest trade in any window comes first. */
+  trades: CurveTrade[];
+  /** Holders with a positive balance among addresses that received tokens in the window. */
+  holders: TokenHolder[];
+  windowSeconds: number;
+}
+
+/** Reads Bought and Sold events and recent token transfers for the activity window. */
+export async function fetchCurveActivity(curve: string, token: string): Promise<CurveActivity> {
+  const provider = getReadProvider();
+  const range = await blockRangeForSeconds(provider, ACTIVITY_WINDOW_SECONDS);
+  const [tradeLogs, transferLogs] = await Promise.all([
+    provider.getLogs({ address: curve, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRADE_TOPICS] }),
+    provider.getLogs({ address: token, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRANSFER_TOPIC] }),
+  ]);
+
+  const orderedLogs = [...tradeLogs]
+    .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex)
+    .slice(-MAX_ACTIVITY_LOGS);
+  const blocks = await Promise.all(
+    [...new Set(orderedLogs.map((log) => log.blockNumber))].map((number) => provider.getBlock(number)),
+  );
+  const timestampByBlock = new Map<number, number>(blocks.map((block): [number, number] => [block.number, block.timestamp]));
+
+  const trades = orderedLogs.map((log): CurveTrade => {
+    const parsed = curveEvents.parseLog(log);
+    const isBuy = parsed.name === 'Bought';
+    const args = parsed.args;
+    return {
+      side: isBuy ? 'buy' : 'sell',
+      txHash: log.transactionHash,
+      account: (isBuy ? args.buyer : args.seller) as string,
+      ethWei: isBuy ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber) : (args.ethOut as BigNumber),
+      tokenAmount: (isBuy ? args.tokensOut : args.tokensIn) as BigNumber,
+      priceWei: args.price as BigNumber,
+      blockNumber: log.blockNumber,
+      timestamp: timestampByBlock.get(log.blockNumber) ?? 0,
+    };
+  });
+
+  const recipients = [...new Set(transferLogs.map((log) => tokenEvents.parseLog(log).args.to as string))]
+    .filter((address) => !isZeroAddress(address) && address.toLowerCase() !== curve.toLowerCase())
+    .slice(-MAX_HOLDER_CANDIDATES);
+  const balances = await Promise.all(
+    recipients.map(async (address): Promise<TokenHolder | null> => {
+      const balance = await safe(tokenAt(token).balanceOf(address));
+      return balance ? { address, balance: balance as BigNumber } : null;
+    }),
+  );
+  const holders = balances
+    .filter((holder): holder is TokenHolder => holder !== null && holder.balance.gt(0))
+    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : -1));
+
+  return { trades, holders, windowSeconds: ACTIVITY_WINDOW_SECONDS };
 }
 
 export async function fetchCurveUserState(curve: string, user: string) {
