@@ -129,6 +129,51 @@ export interface LaunchTokenSummary {
   progress: number | null;
   graduated: boolean | null;
   graduationReady: boolean | null;
+  trades24h: number | null;
+  change24hPercent: number | null;
+}
+
+const curveEvents = new ethers.utils.Interface(BONDING_CURVE_ABI);
+const TRADE_TOPICS = [curveEvents.getEventTopic('Bought'), curveEvents.getEventTopic('Sold')];
+const SECONDS_PER_DAY = 86_400;
+const BLOCK_TIME_SAMPLE = 200;
+
+export interface TradeWindow {
+  trades24h: number;
+  change24hPercent: number | null;
+}
+
+/** Estimates the block range covering the last day from the observed block time of recent blocks. */
+async function blockRangeForLastDay(provider: ethers.providers.Provider) {
+  const latest = await provider.getBlockNumber();
+  const sampleNumber = Math.max(0, latest - BLOCK_TIME_SAMPLE);
+  const [head, sample] = await Promise.all([provider.getBlock(latest), provider.getBlock(sampleNumber)]);
+  const blocksSampled = latest - sampleNumber;
+  const secondsPerBlock =
+    blocksSampled > 0 && head.timestamp > sample.timestamp ? (head.timestamp - sample.timestamp) / blocksSampled : 2;
+  return { latest, fromBlock: Math.max(0, latest - Math.ceil(SECONDS_PER_DAY / secondsPerBlock)) };
+}
+
+/**
+ * Counts Bought and Sold events in the last day. The change is measured from the first trade in that window
+ * to the current price, and is null when the window has no trades.
+ */
+export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumber): Promise<TradeWindow | null> {
+  const provider = getReadProvider();
+  const range = await safe(blockRangeForLastDay(provider));
+  if (!range) return null;
+  const logs = await safe(
+    provider.getLogs({ address: curve, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRADE_TOPICS] }),
+  );
+  if (!logs) return null;
+
+  const ordered = [...logs].sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
+  const firstPrice = ordered.length > 0 ? (curveEvents.parseLog(ordered[0]).args.price as BigNumber) : null;
+  const change24hPercent =
+    firstPrice && !firstPrice.isZero()
+      ? Number(currentPrice.sub(firstPrice).mul(10_000).div(firstPrice).toString()) / 100
+      : null;
+  return { trades24h: ordered.length, change24hPercent };
 }
 
 /** Market cap in native units: price per whole token multiplied by total supply. */
@@ -156,6 +201,7 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
         graduated: curveAt(curve).graduated(),
         ready: curveAt(curve).isGraduationReady(),
       });
+  const trade = isZeroAddress(curve) || !market?.price ? null : await fetchCurveTradeWindow(curve, market.price);
   return {
     token,
     curve,
@@ -170,6 +216,8 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     progress: clampPercent(market?.progress),
     graduated: market?.graduated ?? null,
     graduationReady: market?.ready ?? null,
+    trades24h: trade?.trades24h ?? null,
+    change24hPercent: trade?.change24hPercent ?? null,
   };
 }
 
