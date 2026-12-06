@@ -300,9 +300,6 @@ export default function DomainDetailView({ name }: { name: string }) {
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Link to="/market" className="rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-3 py-2 text-xs font-bold text-foreground transition hover:border-wolf-pink/50 hover:text-wolf-pink">
-              Explore Market
-            </Link>
             <Link to="/pools" className="rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-3 py-2 text-xs font-bold text-foreground transition hover:border-wolf-pink/50 hover:text-wolf-pink">
               Browse Pools
             </Link>
