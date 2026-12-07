@@ -6,6 +6,11 @@ import RouteSkeleton from '@/components/dex/ui/RouteSkeleton';
 const TokenDetailView = lazyWithRetry(() => import('@/components/dex/TokenDetailView'));
 
 export const Route = createFileRoute('/token/$address')({
+  loader: () => {
+    if (typeof window !== 'undefined') {
+      void import('@/components/dex/TokenDetailView').catch(() => {});
+    }
+  },
   head: ({ params }) => {
     const short = `${params.address.slice(0, 8)}…${params.address.slice(-6)}`;
     const title = `Token ${short} — WolfDex`;

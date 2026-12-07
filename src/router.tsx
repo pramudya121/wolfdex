@@ -59,9 +59,9 @@ export const getRouter = () => {
     routeTree,
     context: {},
     scrollRestoration: true,
-    // Aggressive prefetch: chunks load as soon as Links enter the viewport
-    // (e.g. header nav on first paint), so clicks resolve from memory.
-    defaultPreload: 'viewport',
+    // Preload on hover, focus, or touch instead of downloading every visible
+    // route at once, which competes with the current page on slower networks.
+    defaultPreload: 'intent',
     defaultPreloadDelay: 0,
     defaultPreloadStaleTime: 60_000,
     // No artificial delay before showing the new page.

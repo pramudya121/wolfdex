@@ -10,6 +10,11 @@ import { useTokenResolver } from "@/hooks/useTokenResolver";
 const LiquidityPanel = lazyWithRetry(() => import("@/components/dex/LiquidityPanel"));
 
 export const Route = createFileRoute("/liquidity")({
+  loader: () => {
+    if (typeof window !== 'undefined') {
+      void import('@/components/dex/LiquidityPanel').catch(() => {});
+    }
+  },
   validateSearch: (search: Record<string, unknown>): { token?: string } => ({
     token: typeof search.token === 'string' ? search.token : undefined,
   }),

@@ -8,17 +8,21 @@ import { useEffect, useRef } from 'react';
  * Tuneable via props but defaults are a balanced "elegant universe" feel.
  */
 interface CometShowerProps {
+  active?: boolean;
   density?: number;        // ms between spawns (lower = more comets)
   starCount?: number;      // ambient twinkling stars
   className?: string;
 }
 
 export default function CometShower({
+  active = true,
   density = 900,
   starCount = 70,
   className = '',
 }: CometShowerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -27,9 +31,9 @@ export default function CometShower({
     if (!ctx) return;
 
     let raf = 0;
+    let pauseTimer = 0;
     let w = 0, h = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let paused = false;
 
     const resize = () => {
       w = window.innerWidth;
@@ -90,7 +94,10 @@ export default function CometShower({
     let spawnTimer = 0;
 
     const tick = () => {
-      if (paused) { raf = requestAnimationFrame(tick); return; }
+      if (!activeRef.current || document.hidden) {
+        pauseTimer = window.setTimeout(tick, 250);
+        return;
+      }
       ctx.clearRect(0, 0, w, h);
 
       // ambient twinkle
@@ -153,15 +160,10 @@ export default function CometShower({
     };
     raf = requestAnimationFrame(tick);
 
-    // Stop drawing when the tab is hidden — saves battery + frees the
-    // main thread when the user is on another tab.
-    const onVis = () => { paused = document.hidden; };
-    document.addEventListener('visibilitychange', onVis);
-
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(pauseTimer);
       window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', onVis);
     };
   }, [density, starCount]);
 

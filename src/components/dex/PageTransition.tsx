@@ -40,9 +40,9 @@ export default function PageTransition({ children }: { children: ReactNode }) {
   return (
     <motion.div
       key={location.pathname}
-      initial={isMobile ? { opacity: 0, y: 6 } : { opacity: 0, y: 10 }}
+      initial={{ opacity: 0.8, y: isMobile ? 3 : 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: isMobile ? 0.18 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.12, ease: 'easeOut' }}
       className="will-change-transform"
     >
       {body}

@@ -7,6 +7,11 @@ import { useDexContext } from "@/context/DexContext";
 const PoolsView = lazyWithRetry(() => import("@/components/dex/PoolsView"));
 
 export const Route = createFileRoute("/pools")({
+  loader: () => {
+    if (typeof window !== 'undefined') {
+      void import('@/components/dex/PoolsView').catch(() => {});
+    }
+  },
   head: () => ({
     meta: [
       { title: "Liquidity Pools — Browse & Create Pairs | WolfDex" },

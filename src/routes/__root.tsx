@@ -82,7 +82,7 @@ function AppLayout() {
       <RouteProgressBar />
       <WaveBackground />
       <div style={{ opacity: isHome ? 0 : 1, transition: 'opacity 200ms', position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none' }}>
-        <CometShower />
+        <CometShower active={!isHome} />
       </div>
       <Header
         address={wallet.address}
