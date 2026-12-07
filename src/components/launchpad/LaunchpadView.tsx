@@ -140,7 +140,7 @@ export default function LaunchpadView() {
           aria-hidden="true"
         />
         <h1 className="wolf-gradient-text relative z-10 mb-3 text-4xl font-black sm:text-5xl">
-          Bonding Curve Launchpad
+          MARKET WOLFDEX
         </h1>
         <p className="relative z-10 mx-auto max-w-xl text-muted-foreground">
           <TextGenerateEffect
