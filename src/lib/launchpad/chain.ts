@@ -163,7 +163,7 @@ export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumb
   const range = await safe(blockRangeForSeconds(provider, SECONDS_PER_DAY));
   if (!range) return null;
   const logs = await safe(
-    provider.getLogs({ address: curve, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRADE_TOPICS] }),
+    getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, range.fromBlock, range.latest),
   );
   if (!logs) return null;
 
@@ -415,6 +415,32 @@ export interface CurveActivity {
 const sortLogs = (logs: ethers.providers.Log[]) =>
   [...logs].sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
 
+/** The LitVM RPC rejects eth_getLogs ranges above 3000 blocks, so long windows are fetched in chunks. */
+const MAX_LOG_BLOCK_RANGE = 3000;
+const LOG_REQUEST_CONCURRENCY = 25;
+
+async function getLogsInChunks(
+  provider: ethers.providers.Provider,
+  filter: Pick<ethers.providers.Filter, 'address' | 'topics'>,
+  fromBlock: number,
+  toBlock: number,
+): Promise<ethers.providers.Log[]> {
+  const chunks: { from: number; to: number }[] = [];
+  for (let from = fromBlock; from <= toBlock; from += MAX_LOG_BLOCK_RANGE) {
+    chunks.push({ from, to: Math.min(from + MAX_LOG_BLOCK_RANGE - 1, toBlock) });
+  }
+  const results: ethers.providers.Log[][] = [];
+  for (let i = 0; i < chunks.length; i += LOG_REQUEST_CONCURRENCY) {
+    const batch = await Promise.all(
+      chunks.slice(i, i + LOG_REQUEST_CONCURRENCY).map((chunk) =>
+        provider.getLogs({ ...filter, fromBlock: chunk.from, toBlock: chunk.to }),
+      ),
+    );
+    results.push(...batch);
+  }
+  return results.flat();
+}
+
 const tradeKey = (trade: CurveTrade) => `${trade.txHash}:${trade.logIndex}`;
 
 async function parseTradeLogs(provider: ethers.providers.Provider, logs: ethers.providers.Log[]): Promise<CurveTrade[]> {
@@ -446,8 +472,8 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
   const provider = getReadProvider();
   const range = await blockRangeForSeconds(provider, ACTIVITY_WINDOW_SECONDS);
   const [tradeLogs, transferLogs] = await Promise.all([
-    provider.getLogs({ address: curve, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRADE_TOPICS] }),
-    provider.getLogs({ address: token, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRANSFER_TOPIC] }),
+    getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, range.fromBlock, range.latest),
+    getLogsInChunks(provider, { address: token, topics: [TRANSFER_TOPIC] }, range.fromBlock, range.latest),
   ]);
 
   const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
@@ -476,12 +502,7 @@ export async function syncCurveTrades(current: CurveActivity, curve: string): Pr
   const latest = await provider.getBlockNumber();
   if (latest <= current.headBlock) return current;
 
-  const logs = await provider.getLogs({
-    address: curve,
-    fromBlock: current.headBlock + 1,
-    toBlock: latest,
-    topics: [TRADE_TOPICS],
-  });
+  const logs = await getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, current.headBlock + 1, latest);
   const fresh = await parseTradeLogs(provider, sortLogs(logs));
   const seen = new Set(current.trades.map(tradeKey));
   const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(-MAX_LIVE_TRADES);
