@@ -20,7 +20,9 @@ export default function PageGate({ children }: PageGateProps) {
   const pageKey = findPageKey(location.pathname);
   if (!pageKey) return <>{children}</>;
 
-  if (ownerLoading || visibilityLoading) {
+  // Only a page known to be hidden waits on the owner check; otherwise a stalled lookup must not blank the page.
+  const isHidden = !visibilityLoading && hiddenPages.has(pageKey);
+  if (isHidden && ownerLoading) {
     return (
       <div className="flex justify-center py-24">
         <WolfSpinner size={28} />
@@ -29,7 +31,7 @@ export default function PageGate({ children }: PageGateProps) {
   }
 
   const canManagePages = isOwner || isPageManagerWallet(wallet.address);
-  if (hiddenPages.has(pageKey) && !canManagePages) return <PageUnavailable />;
+  if (isHidden && !canManagePages) return <PageUnavailable />;
 
   return (
     <>
