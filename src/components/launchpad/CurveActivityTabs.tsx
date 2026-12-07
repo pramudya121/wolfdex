@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
 import { CHAIN_CONFIG, CONTRACTS } from '@/config/contracts';
 import { timeAgo } from '@/lib/launchpad/activity';
 import { isZeroAddress, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
@@ -10,7 +11,9 @@ import {
   fmtEth,
   fmtPercentFromBps,
   fmtTokens,
+  fmtUsd,
   shortAddress,
+  weiToUsd,
 } from '@/lib/launchpad/format';
 
 type TabId = 'transactions' | 'holders' | 'contract' | 'info';
@@ -69,6 +72,7 @@ export default function CurveActivityTabs({ detail, activity }: { detail: CurveD
 
 function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
   const [filter, setFilter] = useState<SideFilter>('all');
+  const usdPerNative = useNativeUsdPrice();
   const symbol = detail.symbol ?? 'TOKEN';
   const trades = activity?.trades;
   const rows = useMemo(
@@ -115,8 +119,8 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
               <tr className="text-left text-muted-foreground border-b border-wolf-border/30">
                 <th scope="col" className="py-2 pr-3 font-medium">Side</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Amount</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Value</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Price</th>
+                <th scope="col" className="py-2 pr-3 font-medium">Value (USD)</th>
+                <th scope="col" className="py-2 pr-3 font-medium">Price (USD)</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Trader</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Time</th>
                 <th scope="col" className="py-2 font-medium">
@@ -135,8 +139,8 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
                   <td className="py-2 pr-3 font-mono">
                     {fmtTokens(trade.tokenAmount, detail.decimals, 2)} {symbol}
                   </td>
-                  <td className="py-2 pr-3 font-mono">{fmtEth(trade.ethWei, 4)}</td>
-                  <td className="py-2 pr-3 font-mono">{fmtEth(trade.priceWei, 8)}</td>
+                  <td className="py-2 pr-3 font-mono">{fmtUsd(weiToUsd(trade.ethWei, usdPerNative))}</td>
+                  <td className="py-2 pr-3 font-mono">{fmtUsd(weiToUsd(trade.priceWei, usdPerNative))}</td>
                   <td className="py-2 pr-3">
                     <a
                       href={explorerAddressUrl(trade.account)}

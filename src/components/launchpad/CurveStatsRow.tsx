@@ -1,3 +1,4 @@
+import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
 import {
   changeClass,
   changePercentSince,
@@ -6,8 +7,8 @@ import {
   tradesSince,
   volumeWei,
 } from '@/lib/launchpad/activity';
-import { ACTIVITY_WINDOW_SECONDS, marketCapWei, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
-import { fmtCompactEth, fmtEth } from '@/lib/launchpad/format';
+import { ACTIVITY_WINDOW_SECONDS, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
+import { fmtUsd, fmtUsdCompact, weiToUsd } from '@/lib/launchpad/format';
 
 const DAY_SECONDS = 86_400;
 
@@ -16,21 +17,31 @@ interface Tile {
   value: string;
   className?: string;
   hint?: string;
+  primary?: boolean;
 }
 
 export default function CurveStatsRow({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
+  const usdPerNative = useNativeUsdPrice();
   const since = nowSeconds() - DAY_SECONDS;
   const change24h = activity ? changePercentSince(activity.trades, detail.priceWei, since) : null;
   const volume24h = activity ? volumeWei(tradesSince(activity.trades, since)) : null;
-  const marketCap = marketCapWei(detail.priceWei, detail.totalSupply, detail.decimals);
   const windowDays = Math.round(ACTIVITY_WINDOW_SECONDS / DAY_SECONDS);
 
   const tiles: Tile[] = [
-    { label: 'Price', value: fmtEth(detail.priceWei, 8) },
-    { label: 'Market cap', value: fmtCompactEth(marketCap) },
+    {
+      label: 'Market cap',
+      value: fmtUsdCompact(weiToUsd(detail.virtualMarketCapWei, usdPerNative)),
+      hint: 'Virtual curve',
+      primary: true,
+    },
+    { label: 'Price', value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)) },
     { label: '24h change', value: formatChange(change24h), className: changeClass(change24h) },
-    { label: 'Volume 24h', value: volume24h ? fmtEth(volume24h, 4) : '—' },
-    { label: 'Liquidity', value: fmtEth(detail.realEthReserves, 4), hint: 'Curve reserves' },
+    { label: 'Volume 24h', value: fmtUsdCompact(weiToUsd(volume24h, usdPerNative)) },
+    {
+      label: 'Liquidity',
+      value: fmtUsdCompact(weiToUsd(detail.realEthReserves, usdPerNative)),
+      hint: 'Curve reserves',
+    },
     {
       label: 'Holders',
       value: activity ? String(activity.holders.length) : '—',
@@ -43,10 +54,16 @@ export default function CurveStatsRow({ detail, activity }: { detail: CurveDetai
       {tiles.map((tile) => (
         <div
           key={tile.label}
-          className="rounded-xl bg-wolf-surface/60 border border-wolf-border/30 px-3 py-2.5 min-w-0"
+          className={`rounded-xl bg-wolf-surface/60 border px-3 py-2.5 min-w-0 ${
+            tile.primary ? 'border-wolf-red/40' : 'border-wolf-border/30'
+          }`}
         >
           <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{tile.label}</dt>
-          <dd className={`font-bold text-sm mt-0.5 truncate ${tile.className ?? ''}`}>{tile.value}</dd>
+          <dd
+            className={`font-bold mt-0.5 truncate font-mono ${tile.primary ? 'text-lg' : 'text-sm'} ${tile.className ?? ''}`}
+          >
+            {tile.value}
+          </dd>
           {tile.hint && <p className="text-[11px] text-muted-foreground truncate">{tile.hint}</p>}
         </div>
       ))}
