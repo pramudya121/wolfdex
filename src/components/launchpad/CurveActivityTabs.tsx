@@ -4,6 +4,7 @@ import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
 import { CHAIN_CONFIG, CONTRACTS } from '@/config/contracts';
 import { timeAgo } from '@/lib/launchpad/activity';
 import { isZeroAddress, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
+import { formatHolderShare } from '@/lib/launchpad/holder-share';
 import {
   explorerAddressUrl,
   fmtDate,
@@ -176,42 +177,44 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
 function HoldersList({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
   const symbol = detail.symbol ?? 'TOKEN';
   if (!activity) return <p className="text-sm text-muted-foreground">Loading holders…</p>;
-  if (activity.holders.length === 0) {
-    return <p className="text-sm text-muted-foreground">No holders seen in the last 24 hours.</p>;
-  }
-
   return (
-    <div>
-      <p className="text-xs text-muted-foreground mb-2">
-        Balances are read on-chain for up to 100 recent recipients from the last 24 hours. This is not a complete holder list.
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-muted-foreground">
+        {activity.holderBlock === null
+          ? 'Balances and minted supply use separate latest on-chain reads and may reflect different blocks.'
+          : `Balances and minted supply are from block ${activity.holderBlock.toLocaleString()}.`} Up to 100 recipients from the last 24 hours and the curve are checked; this is not a complete holder list.
       </p>
-      <ol className="divide-y divide-wolf-border/20">
-        {activity.holders.slice(0, MAX_HOLDER_ROWS).map((holder, index) => {
-          const share =
-            detail.totalSupply && !detail.totalSupply.isZero()
-              ? Number(holder.balance.mul(10_000).div(detail.totalSupply).toString()) / 100
-              : null;
-          return (
-            <li key={holder.address} className="flex items-center gap-3 py-2 text-xs">
-              <span className="w-6 font-mono text-muted-foreground">{index + 1}</span>
-              <a
-                href={explorerAddressUrl(holder.address)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 min-w-0 font-mono text-wolf-pink hover:underline"
-              >
-                {shortAddress(holder.address)}
-              </a>
-              <span className="font-mono">
-                {fmtTokens(holder.balance, detail.decimals, 2)} {symbol}
-              </span>
-              <span className="w-16 text-right text-muted-foreground">
-                {share === null ? '—' : `${share.toFixed(2)}%`}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <dl className="grid gap-2 sm:grid-cols-2 text-xs">
+        <div><dt className="text-muted-foreground">Minted supply (ERC-20 totalSupply)</dt><dd className="font-mono">{fmtTokens(activity.holderSupply, detail.decimals, 2)} {symbol}</dd></div>
+        <div><dt className="text-muted-foreground">Curve reference supply (TOTAL_SUPPLY)</dt><dd className="font-mono">{fmtTokens(detail.curveTotalSupply, detail.decimals, 2)} {symbol}</dd></div>
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        Minted share uses the actual ERC-20 supply. Curve share uses the bonding curve reference, which is not a wallet balance or a guaranteed minting cap.
+      </p>
+      {activity.holders.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No positive balances found among recent recipients or the curve.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-xs">
+            <caption className="sr-only">Recent holders and their shares of minted and curve reference supplies</caption>
+            <thead><tr className="text-left text-muted-foreground border-b border-wolf-border/30"><th scope="col" className="py-2 pr-3">Holder</th><th scope="col" className="py-2 pr-3 text-right">Balance</th><th scope="col" className="py-2 pr-3 text-right">Minted share</th><th scope="col" className="py-2 text-right">Curve share</th></tr></thead>
+            <tbody>
+              {activity.holders.slice(0, MAX_HOLDER_ROWS).map((holder) => (
+                <tr key={holder.address} className="border-b border-wolf-border/20">
+                  <td className="py-2 pr-3">
+                    <a href={explorerAddressUrl(holder.address)} target="_blank" rel="noopener noreferrer" className="font-mono text-wolf-pink hover:underline">{shortAddress(holder.address)}</a>
+                    {holder.address.toLowerCase() === detail.creator.toLowerCase() && <span className="ml-2 text-muted-foreground">Creator</span>}
+                    {holder.address.toLowerCase() === detail.curve.toLowerCase() && <span className="ml-2 text-muted-foreground">Curve</span>}
+                  </td>
+                  <td className="py-2 pr-3 text-right font-mono">{fmtTokens(holder.balance, detail.decimals, 2)} {symbol}</td>
+                  <td className="py-2 pr-3 text-right font-mono">{formatHolderShare(holder.balance, activity.holderSupply)}</td>
+                  <td className="py-2 text-right font-mono">{formatHolderShare(holder.balance, detail.curveTotalSupply)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -263,7 +266,8 @@ function TokenInfoList({ detail }: { detail: CurveDetail }) {
     ['Name', detail.name ?? '—'],
     ['Symbol', symbol],
     ['Decimals', String(detail.decimals)],
-    ['Total supply', `${fmtTokens(detail.totalSupply, detail.decimals, 0)} ${symbol}`],
+    ['Minted supply (ERC-20)', `${fmtTokens(detail.totalSupply, detail.decimals, 0)} ${symbol}`],
+    ['Curve reference supply', `${fmtTokens(detail.curveTotalSupply, detail.decimals, 0)} ${symbol}`],
     ['Launched', fmtDate(detail.launchTime)],
     ['Token trading', detail.tradingEnabled ? 'Enabled' : detail.tradingEnabled === false ? 'Not enabled' : '—'],
     ['Protocol fee', fmtPercentFromBps(detail.protocolFeeBps)],
