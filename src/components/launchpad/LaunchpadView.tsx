@@ -4,6 +4,7 @@ import type { BigNumber } from "ethers";
 import { Grid2X2, List, Plus, Settings2 } from "lucide-react";
 import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import { useDexContext } from "@/context/DexContext";
+import { useLaunchpadAdmin } from "@/hooks/useLaunchpadAdmin";
 import { useFactoryInfo, useLaunchpadTokens, useLaunchpadTradeWindows } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
 import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
@@ -57,6 +58,7 @@ function sortLaunches(launches: LaunchTokenSummary[], sort: MarketSort): LaunchT
 
 export default function LaunchpadView() {
   const { wallet } = useDexContext();
+  const { isAdmin } = useLaunchpadAdmin();
   const nativeUsd = useNativeUsdPrice();
   const { data: tokens, error, isLoading, mutate } = useLaunchpadTokens();
   const { data: tradeWindows, isLoading: loadingTradeWindows } = useLaunchpadTradeWindows(tokens);
@@ -177,13 +179,13 @@ export default function LaunchpadView() {
               <Plus className="size-4" aria-hidden="true" />
               Launch token
             </Link>
-            <Link
+            {isAdmin && <Link
               to="/launchpad/controls"
               className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
             >
               <Settings2 className="size-4" aria-hidden="true" />
               Controls
-            </Link>
+            </Link>}
           </div>
         </div>
 

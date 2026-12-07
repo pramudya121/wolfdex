@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
+import { useLaunchpadAdmin } from '@/hooks/useLaunchpadAdmin';
 import AntiBotPanel from './AntiBotPanel';
 import FactoryAdminPanel from './FactoryAdminPanel';
 import FeeManagerPanel from './FeeManagerPanel';
@@ -18,6 +19,13 @@ type TabId = (typeof TABS)[number]['id'];
 
 export default function LaunchpadControlsView() {
   const [tab, setTab] = useState<TabId>('factory');
+  const { access, isAdmin } = useLaunchpadAdmin();
+  const allowedTabs = TABS.filter((option) => access[option.id]);
+  const activeTab = access[tab] ? tab : allowedTabs[0]?.id;
+
+  if (!isAdmin) {
+    return <main className="mx-auto max-w-6xl px-4 py-8"><Link to="/launchpad" className="text-sm text-muted-foreground hover:text-foreground">← Launchpad</Link><p className="mt-6 text-sm text-muted-foreground">Controls are unavailable for this wallet.</p></main>;
+  }
 
   return (
     <div className="relative max-w-6xl mx-auto px-4 pt-6 pb-20">
@@ -36,17 +44,17 @@ export default function LaunchpadControlsView() {
       </header>
 
       <div role="tablist" aria-label="Launchpad contracts" className="flex flex-wrap gap-2 mb-6">
-        {TABS.map((option) => (
+        {allowedTabs.map((option) => (
           <button
             key={option.id}
             id={`tab-${option.id}`}
             type="button"
             role="tab"
-            aria-selected={tab === option.id}
+            aria-selected={activeTab === option.id}
             aria-controls="launchpad-controls-panel"
             onClick={() => setTab(option.id)}
             className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
-              tab === option.id
+              activeTab === option.id
                 ? 'bg-wolf-red/20 text-foreground border border-wolf-red/40'
                 : 'bg-wolf-surface text-muted-foreground border border-wolf-border/40 hover:text-foreground'
             }`}
@@ -56,12 +64,12 @@ export default function LaunchpadControlsView() {
         ))}
       </div>
 
-      <div role="tabpanel" id="launchpad-controls-panel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'factory' && <FactoryAdminPanel />}
-        {tab === 'fees' && <FeeManagerPanel />}
-        {tab === 'referrals' && <ReferralPanel />}
-        {tab === 'lp-locker' && <LpLockerPanel />}
-        {tab === 'anti-bot' && <AntiBotPanel />}
+      <div role="tabpanel" id="launchpad-controls-panel" aria-labelledby={`tab-${activeTab}`}>
+        {activeTab === 'factory' && <FactoryAdminPanel />}
+        {activeTab === 'fees' && <FeeManagerPanel />}
+        {activeTab === 'referrals' && <ReferralPanel />}
+        {activeTab === 'lp-locker' && <LpLockerPanel />}
+        {activeTab === 'anti-bot' && <AntiBotPanel />}
       </div>
     </div>
   );
