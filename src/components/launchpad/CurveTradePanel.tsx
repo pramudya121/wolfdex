@@ -174,195 +174,200 @@ export default function CurveTradePanel({
   const isDisabledMarket = detail.graduated === true || detail.paused === true;
 
   return (
-    <Panel
-      title="Trade"
-      description="Buy or sell on the bonding curve"
-      icon={<Zap className="h-5 w-5 text-wolf-pink" />}
-      className="p-4 sm:p-5"
-    >
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-wolf-surface mb-5">
-        {(["buy", "sell"] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={side === option}
-            onClick={() => {
-              setSide(option);
-              setInitialBuyPending(false);
-              setInput("");
-            }}
-            className={`py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-              side === option
-                ? "bg-wolf-red/20 text-foreground border border-wolf-red/40"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {option === "buy" ? "Buy" : "Sell"}
-          </button>
-        ))}
-      </div>
-
-      <Field
-        id="trade-amount"
-        label={side === "buy" ? `Pay (${CHAIN_CONFIG.symbol})` : `Sell (${symbol})`}
-        hint={
-          side === "sell" && balance
-            ? `Balance ${fmtTokens(balance, detail.decimals, 4)} ${symbol}`
-            : undefined
-        }
+    <>
+      <Panel
+        title="Trade"
+        icon={<Zap className="h-5 w-5 text-wolf-pink" />}
+        className="p-4 sm:p-4 [&>header]:mb-2"
       >
-        <input
-          id="trade-amount"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0.0"
-          value={input}
-          onChange={(event) => setInput(event.target.value.replace(/,/g, "."))}
-          disabled={isDisabledMarket || pending !== null}
-          aria-describedby="trade-quote"
-          className={inputClass}
-        />
-      </Field>
-
-      <div className="flex flex-wrap gap-2 mt-2">
-        {(side === "buy" ? QUICK_BUY_AMOUNTS : QUICK_SELL_PERCENTAGES.map(String)).map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => applyQuickAmount(value)}
-            disabled={isDisabledMarket}
-            className="text-xs px-3 py-1 rounded-full bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50"
-          >
-            {side === "buy" ? `${value} ${CHAIN_CONFIG.symbol}` : `${value}%`}
-          </button>
-        ))}
-      </div>
-
-      <dl
-        id="trade-quote"
-        className="mt-4 flex flex-col gap-2 rounded-xl border border-wolf-border/30 bg-wolf-surface/60 p-3 text-xs"
-      >
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">You receive (est.)</dt>
-          <dd className="text-right font-semibold">{quoteText}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">Minimum received</dt>
-          <dd className="text-right font-semibold">{minText}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">Curve fees</dt>
-          <dd className="text-right font-semibold">{fmtPercentFromBps(feeBps)}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">Token trading</dt>
-          <dd className="text-right font-semibold">
-            {detail.tradingEnabled === null
-              ? "Unavailable"
-              : detail.tradingEnabled
-                ? "Enabled"
-                : "Not enabled"}
-          </dd>
-        </div>
-      </dl>
-
-      <fieldset className="mt-5">
-        <legend className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-2">
-          Slippage tolerance
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {SLIPPAGE_PRESETS.map((preset) => (
+        <div className="mb-2 grid grid-cols-2 gap-2 rounded-xl bg-wolf-surface p-1">
+          {(["buy", "sell"] as const).map((option) => (
             <button
-              key={preset}
+              key={option}
               type="button"
-              aria-pressed={slippagePercent === preset}
-              onClick={() => setSlippagePercent(preset)}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                slippagePercent === preset
-                  ? "bg-wolf-red/20 border-wolf-red/40 text-foreground"
-                  : "bg-wolf-surface border-wolf-border/40 text-muted-foreground hover:text-foreground"
+              aria-pressed={side === option}
+              onClick={() => {
+                setSide(option);
+                setInitialBuyPending(false);
+                setInput("");
+              }}
+              className={`py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                side === option
+                  ? "bg-wolf-red/20 text-foreground border border-wolf-red/40"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {preset}%
+              {option === "buy" ? "Buy" : "Sell"}
             </button>
           ))}
         </div>
-      </fieldset>
 
-      <div className="mt-5 space-y-3">
-        {isInitialBuyStep && (
-          <Notice>
-            Step 2 of 2: confirm your initial buy of {input} {CHAIN_CONFIG.symbol}. This is a
-            separate transaction from the token creation you already confirmed.
-          </Notice>
-        )}
-        {blockReason && <Notice tone="warn">{blockReason}</Notice>}
-        {quoteError && amount && <Notice tone="error">{decodeRpcError(quoteError)}</Notice>}
-        {detail.tradingEnabled === false && (
-          <Notice>
-            Token-level trading is not enabled yet. The chain may reject buys and sells until the
-            token owner enables it.
-          </Notice>
-        )}
+        <Field
+          id="trade-amount"
+          label={side === "buy" ? `Pay (${CHAIN_CONFIG.symbol})` : `Sell (${symbol})`}
+          hint={
+            side === "sell" && balance
+              ? `Balance ${fmtTokens(balance, detail.decimals, 4)} ${symbol}`
+              : undefined
+          }
+        >
+          <input
+            id="trade-amount"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.0"
+            value={input}
+            onChange={(event) => setInput(event.target.value.replace(/,/g, "."))}
+            disabled={isDisabledMarket || pending !== null}
+            aria-describedby="trade-quote"
+            className={`${inputClass} !px-3 !py-2`}
+          />
+        </Field>
 
-        {needsApproval ? (
-          <button
-            type="button"
-            onClick={() => void handleApprove()}
-            disabled={!!blockReason || pending !== null}
-            className={primaryButtonClass}
-          >
-            {pending === "approve" ? "Approving…" : `Approve ${symbol} for selling`}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void handleTrade()}
-            disabled={
-              !!blockReason ||
-              !amount ||
-              !minOut ||
-              minOut.isZero() ||
-              quoting ||
-              pending !== null ||
-              !!quoteError
-            }
-            className={primaryButtonClass}
-          >
-            {pending === "trade"
-              ? "Confirm in wallet…"
-              : isInitialBuyStep
-                ? `Confirm initial buy (step 2 of 2)`
-                : side === "buy"
-                  ? `Buy ${symbol}`
-                  : `Sell ${symbol}`}
-          </button>
-        )}
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {(side === "buy" ? QUICK_BUY_AMOUNTS : QUICK_SELL_PERCENTAGES.map(String)).map(
+            (value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => applyQuickAmount(value)}
+                disabled={isDisabledMarket}
+                className="text-xs px-3 py-1 rounded-full bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50"
+              >
+                {side === "buy" ? `${value} ${CHAIN_CONFIG.symbol}` : `${value}%`}
+              </button>
+            ),
+          )}
+        </div>
 
-        {isInitialBuyStep && pending === null && (
-          <button
-            type="button"
-            onClick={() => {
-              setInitialBuyPending(false);
-              setInput("");
-            }}
-            className={`${secondaryButtonClass} w-full`}
-          >
-            Skip initial buy
-          </button>
-        )}
+        <dl
+          id="trade-quote"
+          className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl border border-wolf-border/30 bg-wolf-surface/60 p-2 text-xs"
+        >
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">You receive (est.)</dt>
+            <dd className="break-words font-semibold">{quoteText}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Minimum received</dt>
+            <dd className="break-words font-semibold">{minText}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Curve fees</dt>
+            <dd className="font-semibold">{fmtPercentFromBps(feeBps)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Token trading</dt>
+            <dd className="font-semibold">
+              {detail.tradingEnabled === null
+                ? "Unavailable"
+                : detail.tradingEnabled
+                  ? "Enabled"
+                  : "Not enabled"}
+            </dd>
+          </div>
+        </dl>
 
-        {side === "sell" && balance && (
-          <button
-            type="button"
-            onClick={() => applyQuickAmount(100)}
-            disabled={isDisabledMarket || balance.isZero()}
-            className={`${secondaryButtonClass} w-full`}
-          >
-            Sell full balance
-          </button>
-        )}
-      </div>
-    </Panel>
+        <fieldset className="mt-2">
+          <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Slippage tolerance
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {SLIPPAGE_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={slippagePercent === preset}
+                onClick={() => setSlippagePercent(preset)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                  slippagePercent === preset
+                    ? "bg-wolf-red/20 border-wolf-red/40 text-foreground"
+                    : "bg-wolf-surface border-wolf-border/40 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {preset}%
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="mt-2 flex flex-col gap-2">
+          {isInitialBuyStep && (
+            <Notice>
+              Step 2 of 2: confirm your initial buy of {input} {CHAIN_CONFIG.symbol}. This is a
+              separate transaction from the token creation you already confirmed.
+            </Notice>
+          )}
+          {needsApproval ? (
+            <button
+              type="button"
+              onClick={() => void handleApprove()}
+              disabled={!!blockReason || pending !== null}
+              className={`${primaryButtonClass} !py-2`}
+            >
+              {pending === "approve" ? "Approving…" : `Approve ${symbol} for selling`}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleTrade()}
+              disabled={
+                !!blockReason ||
+                !amount ||
+                !minOut ||
+                minOut.isZero() ||
+                quoting ||
+                pending !== null ||
+                !!quoteError
+              }
+              className={`${primaryButtonClass} !py-2`}
+            >
+              {pending === "trade"
+                ? "Confirm in wallet…"
+                : isInitialBuyStep
+                  ? `Confirm initial buy (step 2 of 2)`
+                  : side === "buy"
+                    ? `Buy ${symbol}`
+                    : `Sell ${symbol}`}
+            </button>
+          )}
+
+          {isInitialBuyStep && pending === null && (
+            <button
+              type="button"
+              onClick={() => {
+                setInitialBuyPending(false);
+                setInput("");
+              }}
+              className={`${secondaryButtonClass} w-full`}
+            >
+              Skip initial buy
+            </button>
+          )}
+
+          {side === "sell" && balance && (
+            <button
+              type="button"
+              onClick={() => applyQuickAmount(100)}
+              disabled={isDisabledMarket || balance.isZero()}
+              className={`${secondaryButtonClass} w-full`}
+            >
+              Sell full balance
+            </button>
+          )}
+        </div>
+      </Panel>
+      {(blockReason || (quoteError && amount) || detail.tradingEnabled === false) && (
+        <div className="flex flex-col gap-2 [&>[role=alert]]:px-3 [&>[role=alert]]:py-2 [&>[role=status]]:px-3 [&>[role=status]]:py-2 [&>[role=status]]:text-xs">
+          {blockReason && <Notice tone="warn">{blockReason}</Notice>}
+          {quoteError && amount && <Notice tone="error">{decodeRpcError(quoteError)}</Notice>}
+          {detail.tradingEnabled === false && (
+            <Notice>
+              Token trading is disabled. Trades may be rejected until the owner enables it.
+            </Notice>
+          )}
+        </div>
+      )}
+    </>
   );
 }
