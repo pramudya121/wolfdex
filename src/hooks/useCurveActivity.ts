@@ -9,7 +9,7 @@ type ActivityKey = [string, string, string];
 const activityKey = (curve: string, token: string): ActivityKey => ['launchpad:curve-activity', curve, token];
 
 /**
- * Full 7-day activity (trades and holders) refreshes every minute. A live tape also appends newly confirmed
+ * Recent activity (trades and holders) refreshes every minute. A live tape also appends newly confirmed
  * Bought and Sold events into the same cache entry every few seconds, so candles and tables update in real time.
  */
 export const useCurveActivity = (curve?: string | null, token?: string | null) => {

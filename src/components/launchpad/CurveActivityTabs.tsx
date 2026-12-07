@@ -110,7 +110,7 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No trades in the last 7 days.</p>
+        <p className="text-sm text-muted-foreground">No matching trades in the last 24 hours.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-xs">
@@ -177,13 +177,13 @@ function HoldersList({ detail, activity }: { detail: CurveDetail; activity: Curv
   const symbol = detail.symbol ?? 'TOKEN';
   if (!activity) return <p className="text-sm text-muted-foreground">Loading holders…</p>;
   if (activity.holders.length === 0) {
-    return <p className="text-sm text-muted-foreground">No holders seen in the last 7 days.</p>;
+    return <p className="text-sm text-muted-foreground">No holders seen in the last 24 hours.</p>;
   }
 
   return (
     <div>
       <p className="text-xs text-muted-foreground mb-2">
-        Balances are read on-chain for addresses that received tokens in the last 7 days.
+        Balances are read on-chain for up to 100 recent recipients from the last 24 hours. This is not a complete holder list.
       </p>
       <ol className="divide-y divide-wolf-border/20">
         {activity.holders.slice(0, MAX_HOLDER_ROWS).map((holder, index) => {

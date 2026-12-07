@@ -107,7 +107,7 @@ export default function CurveChartPanel({ detail, activity }: { detail: CurveDet
         )}
         {activity && usdPerNative > 0 && candles.length === 0 && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-            No trades in the last 7 days
+            No trades in the last 24 hours
           </div>
         )}
       </div>

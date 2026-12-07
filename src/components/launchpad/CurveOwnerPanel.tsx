@@ -119,7 +119,7 @@ export default function CurveOwnerPanel({ detail, onChanged }: CurveOwnerPanelPr
           <SubSection id="creator-heading" title="Creator">
             <dl className="grid grid-cols-2 gap-3">
               <Stat label="Pending creator fees" value={fmtEth(detail.accumulatedCreatorFee)} />
-              <Stat label="Creator fee rate" value={`${(detail.creatorFeeBps / 100).toFixed(2)}%`} />
+              <Stat label="Creator fee rate" value={detail.creatorFeeBps === null ? 'Unavailable' : `${(detail.creatorFeeBps / 100).toFixed(2)}%`} />
             </dl>
             <button
               type="button"

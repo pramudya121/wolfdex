@@ -32,7 +32,9 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
   const [initialBuyPending, setInitialBuyPending] = useState(initialBuyAmount !== '');
 
   const symbol = detail.symbol ?? 'TOKEN';
-  const feeBps = detail.protocolFeeBps + detail.creatorFeeBps;
+  const feeBps = detail.protocolFeeBps === null || detail.creatorFeeBps === null
+    ? null
+    : detail.protocolFeeBps + detail.creatorFeeBps;
   const inputDecimals = side === 'buy' ? 18 : detail.decimals;
   const amount = useMemo(() => parseAmount(input, inputDecimals), [input, inputDecimals]);
 
@@ -56,10 +58,13 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
   const minText = minOut ? (side === 'buy' ? `${fmtTokens(minOut, detail.decimals, 4)} ${symbol}` : fmtEth(minOut, 6)) : '—';
 
   const getBlockReason = (): string | null => {
-    if (!account) return 'Connect your wallet to trade.';
+    if (!account || !wallet.signer) return 'Connect your wallet to trade.';
+    if (wallet.chainId !== Number(CHAIN_CONFIG.chainIdHex)) return 'Switch your wallet to the supported network to trade.';
+    if (detail.graduated === null || detail.paused === null || feeBps === null) return 'Trading status or fees are unavailable. Retry when network data is available.';
     if (detail.graduated) return 'This token has graduated. Trade it on the AMM instead.';
     if (detail.paused) return 'Trading on this curve is paused by its owner.';
-    if (!amount) return null;
+    if (!amount) return input.trim() ? 'Enter a valid amount greater than zero.' : null;
+    if (side === 'sell' && (!balance || !allowance)) return 'Token balance or allowance is unavailable. Please wait or retry.';
     if (side === 'buy') {
       if (detail.minBuyEth && amount.lt(detail.minBuyEth)) return `Minimum buy is ${fmtEth(detail.minBuyEth)}.`;
       if (detail.antiSnipeActive && detail.maxBuyEth && detail.maxBuyEth.gt(0) && amount.gt(detail.maxBuyEth)) {
@@ -94,7 +99,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
 
   const handleTrade = async () => {
     const signer = wallet.signer;
-    if (!signer || !amount || !minOut) return;
+    if (!signer || !amount || !minOut || minOut.isZero() || blockReason || quoting || quoteError) return;
     setPending('trade');
     try {
       const curve = new ethers.Contract(detail.curve, BONDING_CURVE_ABI, signer);
@@ -115,7 +120,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
 
   const handleApprove = async () => {
     const signer = wallet.signer;
-    if (!signer || !amount) return;
+    if (!signer || !amount || blockReason || !needsApproval) return;
     setPending('approve');
     try {
       const token = new ethers.Contract(detail.token, LAUNCH_TOKEN_ABI, signer);
@@ -244,7 +249,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
           <button
             type="button"
             onClick={() => void handleTrade()}
-            disabled={!!blockReason || !amount || !minOut || pending !== null || !!quoteError}
+            disabled={!!blockReason || !amount || !minOut || minOut.isZero() || quoting || pending !== null || !!quoteError}
             className={primaryButtonClass}
           >
             {pending === 'trade'
