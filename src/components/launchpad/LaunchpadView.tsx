@@ -6,7 +6,7 @@ import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import { useDexContext } from "@/context/DexContext";
 import { useFactoryInfo, useLaunchpadTokens } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
-import { useMarketData } from "@/hooks/useMarketData";
+import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
 import { fmtEth, sameAddress } from "@/lib/launchpad/format";
 import LaunchTokenCard from "./LaunchTokenCard";
@@ -57,7 +57,7 @@ function sortLaunches(launches: LaunchTokenSummary[], sort: MarketSort): LaunchT
 
 export default function LaunchpadView() {
   const { wallet } = useDexContext();
-  const { nativeUsd } = useMarketData();
+  const nativeUsd = useNativeUsdPrice();
   const { data: tokens, error, isLoading, mutate } = useLaunchpadTokens();
   const { data: factory } = useFactoryInfo();
   const { tokens: registryTokens } = useLaunchpadRegistry();

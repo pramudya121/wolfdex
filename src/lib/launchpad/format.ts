@@ -54,6 +54,32 @@ export function fmtDate(unixSeconds: number | null | undefined): string {
   return new Date(unixSeconds * 1000).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** Converts a native wei amount to USD. Returns null until the native USD price is known. */
+export function weiToUsd(wei: BigNumber | null | undefined, usdPerNative: number): number | null {
+  if (!wei || !(usdPerNative > 0)) return null;
+  return Number(ethers.utils.formatEther(wei)) * usdPerNative;
+}
+
+/** USD with precision that keeps sub-dollar token prices readable, e.g. $0.00001080. */
+export function fmtUsd(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs === 0) return '$0.00';
+  const digits = abs >= 1 ? 2 : Math.min(12, Math.ceil(-Math.log10(abs)) + 3);
+  return `${sign}$${abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** Compact USD for market cap and liquidity, e.g. $1.25K. */
+export function fmtUsdCompact(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `$${(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `$${(value / 1e3).toFixed(2)}K`;
+  return fmtUsd(value);
+}
+
 export function shortAddress(address?: string | null): string {
   if (!address) return '—';
   return `${address.slice(0, 6)}…${address.slice(-4)}`;

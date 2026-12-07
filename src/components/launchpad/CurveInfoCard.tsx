@@ -1,6 +1,7 @@
+import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
 import { CHANGE_WINDOWS, changeClass, changePercentSince, formatChange, nowSeconds } from '@/lib/launchpad/activity';
-import { marketCapWei, type CurveDetail, type CurveTrade } from '@/lib/launchpad/chain';
-import { fmtCompactEth, fmtEth } from '@/lib/launchpad/format';
+import type { CurveDetail, CurveTrade } from '@/lib/launchpad/chain';
+import { fmtUsd, fmtUsdCompact, weiToUsd } from '@/lib/launchpad/format';
 import { ProgressBar, Stat } from './ui';
 
 interface CurveInfoCardProps {
@@ -10,9 +11,9 @@ interface CurveInfoCardProps {
 }
 
 export default function CurveInfoCard({ detail, trades, logo }: CurveInfoCardProps) {
+  const usdPerNative = useNativeUsdPrice();
   const now = nowSeconds();
   const symbol = detail.symbol ?? 'TOKEN';
-  const marketCap = marketCapWei(detail.priceWei, detail.totalSupply, detail.decimals);
   const statusText = detail.graduated
     ? 'Graduated to the AMM.'
     : detail.graduationReady
@@ -34,8 +35,8 @@ export default function CurveInfoCard({ detail, trades, logo }: CurveInfoCardPro
       </div>
 
       <dl className="grid grid-cols-2 gap-2 mt-4">
-        <Stat label="Price" value={fmtEth(detail.priceWei, 8)} />
-        <Stat label="Market cap" value={fmtCompactEth(marketCap)} />
+        <Stat label="Market cap" value={fmtUsdCompact(weiToUsd(detail.virtualMarketCapWei, usdPerNative))} />
+        <Stat label="Price" value={fmtUsd(weiToUsd(detail.priceWei, usdPerNative))} />
       </dl>
 
       <dl className="grid grid-cols-4 gap-2 mt-3">

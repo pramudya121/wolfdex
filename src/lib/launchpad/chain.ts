@@ -176,10 +176,17 @@ export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumb
   return { trades24h: ordered.length, change24hPercent };
 }
 
-/** Market cap in native units: price per whole token multiplied by total supply. */
-export function marketCapWei(priceWei: BigNumber | null, totalSupply: BigNumber | null, decimals: number): BigNumber | null {
-  if (!priceWei || !totalSupply) return null;
-  return priceWei.mul(totalSupply).div(ethers.BigNumber.from(10).pow(decimals));
+/**
+ * Virtual-curve market cap in native wei, computed from the curve's reserves as the ABI defines them:
+ * virtualEthReserves / virtualTokenReserves multiplied by TOTAL_SUPPLY.
+ */
+export function virtualMarketCapWei(
+  virtualTokenReserves: BigNumber | null,
+  virtualEthReserves: BigNumber | null,
+  totalSupply: BigNumber | null,
+): BigNumber | null {
+  if (!virtualTokenReserves || virtualTokenReserves.isZero() || !virtualEthReserves || !totalSupply) return null;
+  return virtualEthReserves.mul(totalSupply).div(virtualTokenReserves);
 }
 
 async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
@@ -196,6 +203,8 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     ? null
     : await settleAll({
         price: curveAt(curve).getCurrentPrice(),
+        reserves: curveAt(curve).getReserves(),
+        curveTotalSupply: curveAt(curve).TOTAL_SUPPLY(),
         raised: curveAt(curve).realEthReserves(),
         progress: curveAt(curve).getProgress(),
         graduated: curveAt(curve).graduated(),
@@ -211,7 +220,11 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     decimals: Number(identity.decimals ?? 18),
     totalSupply: identity.totalSupply,
     priceWei: market?.price ?? null,
-    marketCapWei: marketCapWei(market?.price ?? null, identity.totalSupply, Number(identity.decimals ?? 18)),
+    marketCapWei: virtualMarketCapWei(
+      market?.reserves?.[0] ?? null,
+      market?.reserves?.[1] ?? null,
+      market?.curveTotalSupply ?? identity.totalSupply,
+    ),
     raisedWei: market?.raised ?? null,
     progress: clampPercent(market?.progress),
     graduated: market?.graduated ?? null,
@@ -244,6 +257,8 @@ export interface CurveDetail {
   symbol: string | null;
   decimals: number;
   totalSupply: BigNumber | null;
+  curveTotalSupply: BigNumber | null;
+  virtualMarketCapWei: BigNumber | null;
   tokenOwner: string | null;
   tradingEnabled: boolean | null;
   curveOwner: string | null;
@@ -291,6 +306,7 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
       migrationInProgress: c.migrationInProgress(),
       pair: c.pair(),
       reserves: c.getReserves(),
+      curveTotalSupply: c.TOTAL_SUPPLY(),
       priceWei: c.getCurrentPrice(),
       progress: c.getProgress(),
       protocolFeeBps: c.protocolFeeBps(),
@@ -319,6 +335,12 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
     symbol: identity.symbol ?? null,
     decimals: Number(identity.decimals ?? 18),
     totalSupply: identity.totalSupply,
+    curveTotalSupply: curveState.curveTotalSupply ?? null,
+    virtualMarketCapWei: virtualMarketCapWei(
+      reserves?.[0] ?? null,
+      reserves?.[1] ?? null,
+      curveState.curveTotalSupply ?? identity.totalSupply,
+    ),
     tokenOwner: tokenState.owner ?? null,
     tradingEnabled: tokenState.tradingEnabled ?? null,
     curveOwner: curveState.owner ?? null,
@@ -366,6 +388,7 @@ const TRANSFER_TOPIC = tokenEvents.getEventTopic('Transfer');
 export interface CurveTrade {
   side: TradeSide;
   txHash: string;
+  logIndex: number;
   account: string;
   ethWei: BigNumber;
   tokenAmount: BigNumber;
@@ -385,6 +408,37 @@ export interface CurveActivity {
   /** Holders with a positive balance among addresses that received tokens in the window. */
   holders: TokenHolder[];
   windowSeconds: number;
+  /** Latest block covered by the trades; live sync resumes from the next block. */
+  headBlock: number;
+}
+
+const sortLogs = (logs: ethers.providers.Log[]) =>
+  [...logs].sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
+
+const tradeKey = (trade: CurveTrade) => `${trade.txHash}:${trade.logIndex}`;
+
+async function parseTradeLogs(provider: ethers.providers.Provider, logs: ethers.providers.Log[]): Promise<CurveTrade[]> {
+  const blocks = await Promise.all(
+    [...new Set(logs.map((log) => log.blockNumber))].map((number) => provider.getBlock(number)),
+  );
+  const timestampByBlock = new Map<number, number>(blocks.map((block): [number, number] => [block.number, block.timestamp]));
+
+  return logs.map((log): CurveTrade => {
+    const parsed = curveEvents.parseLog(log);
+    const isBuy = parsed.name === 'Bought';
+    const args = parsed.args;
+    return {
+      side: isBuy ? 'buy' : 'sell',
+      txHash: log.transactionHash,
+      logIndex: log.logIndex,
+      account: (isBuy ? args.buyer : args.seller) as string,
+      ethWei: isBuy ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber) : (args.ethOut as BigNumber),
+      tokenAmount: (isBuy ? args.tokensOut : args.tokensIn) as BigNumber,
+      priceWei: args.price as BigNumber,
+      blockNumber: log.blockNumber,
+      timestamp: timestampByBlock.get(log.blockNumber) ?? 0,
+    };
+  });
 }
 
 /** Reads Bought and Sold events and recent token transfers for the activity window. */
@@ -396,29 +450,7 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     provider.getLogs({ address: token, fromBlock: range.fromBlock, toBlock: range.latest, topics: [TRANSFER_TOPIC] }),
   ]);
 
-  const orderedLogs = [...tradeLogs]
-    .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex)
-    .slice(-MAX_ACTIVITY_LOGS);
-  const blocks = await Promise.all(
-    [...new Set(orderedLogs.map((log) => log.blockNumber))].map((number) => provider.getBlock(number)),
-  );
-  const timestampByBlock = new Map<number, number>(blocks.map((block): [number, number] => [block.number, block.timestamp]));
-
-  const trades = orderedLogs.map((log): CurveTrade => {
-    const parsed = curveEvents.parseLog(log);
-    const isBuy = parsed.name === 'Bought';
-    const args = parsed.args;
-    return {
-      side: isBuy ? 'buy' : 'sell',
-      txHash: log.transactionHash,
-      account: (isBuy ? args.buyer : args.seller) as string,
-      ethWei: isBuy ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber) : (args.ethOut as BigNumber),
-      tokenAmount: (isBuy ? args.tokensOut : args.tokensIn) as BigNumber,
-      priceWei: args.price as BigNumber,
-      blockNumber: log.blockNumber,
-      timestamp: timestampByBlock.get(log.blockNumber) ?? 0,
-    };
-  });
+  const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
 
   const recipients = [...new Set(transferLogs.map((log) => tokenEvents.parseLog(log).args.to as string))]
     .filter((address) => !isZeroAddress(address) && address.toLowerCase() !== curve.toLowerCase())
@@ -433,7 +465,27 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     .filter((holder): holder is TokenHolder => holder !== null && holder.balance.gt(0))
     .sort((a, b) => (b.balance.gt(a.balance) ? 1 : -1));
 
-  return { trades, holders, windowSeconds: ACTIVITY_WINDOW_SECONDS };
+  return { trades, holders, windowSeconds: ACTIVITY_WINDOW_SECONDS, headBlock: range.latest };
+}
+
+const MAX_LIVE_TRADES = 1_000;
+
+/** Appends Bought and Sold logs confirmed after the cached head block, keeping only the newest trades. */
+export async function syncCurveTrades(current: CurveActivity, curve: string): Promise<CurveActivity> {
+  const provider = getReadProvider();
+  const latest = await provider.getBlockNumber();
+  if (latest <= current.headBlock) return current;
+
+  const logs = await provider.getLogs({
+    address: curve,
+    fromBlock: current.headBlock + 1,
+    toBlock: latest,
+    topics: [TRADE_TOPICS],
+  });
+  const fresh = await parseTradeLogs(provider, sortLogs(logs));
+  const seen = new Set(current.trades.map(tradeKey));
+  const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(-MAX_LIVE_TRADES);
+  return { ...current, trades, headBlock: latest };
 }
 
 export async function fetchCurveUserState(curve: string, user: string) {

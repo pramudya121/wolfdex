@@ -7,7 +7,7 @@ import {
   type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { formatChartValue, type Candle } from '@/lib/launchpad/activity';
+import type { Candle } from '@/lib/launchpad/activity';
 
 const UP_COLOR = '#34d399';
 const DOWN_COLOR = '#f43f5e';
@@ -17,12 +17,21 @@ const GRID_COLOR = 'rgba(148, 163, 184, 0.08)';
 interface PriceChartProps {
   candles: Candle[];
   label: string;
+  /** Changing this key (timeframe or mode) refits the time scale. Live updates keep the user's zoom. */
+  resetKey: string;
+  formatValue: (value: number) => string;
 }
 
-export default function PriceChart({ candles, label }: PriceChartProps) {
+export default function PriceChart({ candles, label, resetKey, formatValue }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const formatRef = useRef(formatValue);
+  const fittedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    formatRef.current = formatValue;
+  }, [formatValue]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -32,8 +41,8 @@ export default function PriceChart({ candles, label }: PriceChartProps) {
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: TEXT_COLOR },
       grid: { vertLines: { color: GRID_COLOR }, horzLines: { color: GRID_COLOR } },
       rightPriceScale: { borderVisible: false },
-      timeScale: { borderVisible: false, timeVisible: true },
-      localization: { priceFormatter: formatChartValue },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+      localization: { priceFormatter: (value: number) => formatRef.current(value) },
     });
     chartRef.current = chart;
     seriesRef.current = chart.addSeries(CandlestickSeries, {
@@ -47,11 +56,15 @@ export default function PriceChart({ candles, label }: PriceChartProps) {
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
+      fittedKeyRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    seriesRef.current?.setData(
+    const chart = chartRef.current;
+    const series = seriesRef.current;
+    if (!chart || !series) return;
+    series.setData(
       candles.map((candle) => ({
         time: candle.time as UTCTimestamp,
         open: candle.open,
@@ -60,8 +73,11 @@ export default function PriceChart({ candles, label }: PriceChartProps) {
         close: candle.close,
       })),
     );
-    chartRef.current?.timeScale().fitContent();
-  }, [candles]);
+    if (candles.length > 0 && fittedKeyRef.current !== resetKey) {
+      chart.timeScale().fitContent();
+      fittedKeyRef.current = resetKey;
+    }
+  }, [candles, resetKey]);
 
   return <div ref={containerRef} role="img" aria-label={label} className="absolute inset-0" />;
 }
