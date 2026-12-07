@@ -27,9 +27,11 @@ function toggleClass(active: boolean) {
 export default function CurveChartPanel({
   detail,
   activity,
+  activityUnavailable,
 }: {
   detail: CurveDetail;
   activity: CurveActivity | undefined;
+  activityUnavailable: boolean;
 }) {
   const [mode, setMode] = useState<ChartMode>("price");
   const [currency, setCurrency] = useState<ChartCurrency>("usd");
@@ -193,6 +195,11 @@ export default function CurveChartPanel({
           resetKey={`${mode}:${currency}:${timeframe.label}`}
           formatValue={formatValue}
         />
+        {!activity && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground" role="status">
+            {activityUnavailable ? "Chart activity is unavailable. Use Retry activity above." : "Loading chart activity…"}
+          </div>
+        )}
         {activity && currency === "usd" && usdPerNative <= 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
             USD price unavailable right now. Select {CHAIN_CONFIG.symbol} to view native prices.
@@ -217,7 +224,7 @@ export default function CurveChartPanel({
         <span>
           {activity
             ? `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
-            : "Loading activity…"}
+            : activityUnavailable ? "Activity unavailable" : "Loading activity…"}
         </span>
       </div>
     </section>

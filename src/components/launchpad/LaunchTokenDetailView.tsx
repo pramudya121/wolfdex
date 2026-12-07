@@ -140,8 +140,8 @@ export default function LaunchTokenDetailView({
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <CurveChartPanel detail={detail} activity={activity} />
-          <CurveActivityTabs detail={detail} activity={activity} />
+          <CurveChartPanel detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
+          <CurveActivityTabs detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
         </div>
         <aside
           aria-label="Trade and token details"

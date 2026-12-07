@@ -36,7 +36,7 @@ const SIDE_FILTERS: { value: SideFilter; label: string }[] = [
 const MAX_ROWS = 50;
 const MAX_HOLDER_ROWS = 20;
 
-export default function CurveActivityTabs({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
+export default function CurveActivityTabs({ detail, activity, activityUnavailable }: { detail: CurveDetail; activity: CurveActivity | undefined; activityUnavailable: boolean }) {
   const [tab, setTab] = useState<TabId>('transactions');
 
   return (
@@ -62,8 +62,8 @@ export default function CurveActivityTabs({ detail, activity }: { detail: CurveD
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="p-4">
-        {tab === 'transactions' && <TransactionsTable detail={detail} activity={activity} />}
-        {tab === 'holders' && <HoldersList detail={detail} activity={activity} />}
+        {tab === 'transactions' && <TransactionsTable detail={detail} activity={activity} activityUnavailable={activityUnavailable} />}
+        {tab === 'holders' && <HoldersList detail={detail} activity={activity} activityUnavailable={activityUnavailable} />}
         {tab === 'contract' && <ContractList detail={detail} />}
         {tab === 'info' && <TokenInfoList detail={detail} />}
       </div>
@@ -71,7 +71,7 @@ export default function CurveActivityTabs({ detail, activity }: { detail: CurveD
   );
 }
 
-function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
+function TransactionsTable({ detail, activity, activityUnavailable }: { detail: CurveDetail; activity: CurveActivity | undefined; activityUnavailable: boolean }) {
   const [filter, setFilter] = useState<SideFilter>('all');
   const usdPerNative = useNativeUsdPrice();
   const symbol = detail.symbol ?? 'TOKEN';
@@ -85,7 +85,7 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
     [trades, filter],
   );
 
-  if (!activity) return <p className="text-sm text-muted-foreground">Loading trades…</p>;
+  if (!activity) return <p className="text-sm text-muted-foreground" role="status">{activityUnavailable ? 'Trades are unavailable. Use Retry activity above.' : 'Loading trades…'}</p>;
 
   return (
     <div>
@@ -174,9 +174,9 @@ function TransactionsTable({ detail, activity }: { detail: CurveDetail; activity
   );
 }
 
-function HoldersList({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
+function HoldersList({ detail, activity, activityUnavailable }: { detail: CurveDetail; activity: CurveActivity | undefined; activityUnavailable: boolean }) {
   const symbol = detail.symbol ?? 'TOKEN';
-  if (!activity) return <p className="text-sm text-muted-foreground">Loading holders…</p>;
+  if (!activity) return <p className="text-sm text-muted-foreground" role="status">{activityUnavailable ? 'Holder data is unavailable. Use Retry activity above.' : 'Loading holders…'}</p>;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground">
