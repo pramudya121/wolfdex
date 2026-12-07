@@ -20,8 +20,11 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
     { refreshInterval: ACTIVITY_REFRESH_MS },
   );
 
+  // SWR drops a pending fetch's result when the cache was mutated after it started, so live appends wait until the full fetch settles.
+  const liveReady = Boolean(activity.data) && !activity.isValidating;
+
   useSWR(
-    curve && token ? ['launchpad:curve-live', curve, token] : null,
+    curve && token && liveReady ? ['launchpad:curve-live', curve, token] : null,
     async () => {
       await mutate<CurveActivity>(
         activityKey(curve as string, token as string),
