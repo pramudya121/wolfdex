@@ -60,7 +60,7 @@ export default function CurveTradePanel({
     account,
     detail.curve,
   );
-  const { data: userState } = useCurveUserState(detail.curve, account);
+  const { data: userState, mutate: mutateUserState } = useCurveUserState(detail.curve, account);
   const { data: antiBotAllowed } = useAntiBotCheck(account, side === "buy" ? amount : null);
 
   const quoteValue = amount && quote ? quote : null;
@@ -149,6 +149,8 @@ export default function CurveTradePanel({
         setInitialBuyPending(false);
         setInput("");
         void mutateBalance();
+        void mutateAllowance();
+        void mutateUserState();
         onTraded();
       }
     } finally {
@@ -186,6 +188,7 @@ export default function CurveTradePanel({
               key={option}
               type="button"
               aria-pressed={side === option}
+              disabled={pending !== null}
               onClick={() => {
                 setSide(option);
                 setInitialBuyPending(false);
@@ -231,7 +234,7 @@ export default function CurveTradePanel({
                 key={value}
                 type="button"
                 onClick={() => applyQuickAmount(value)}
-                disabled={isDisabledMarket}
+                disabled={isDisabledMarket || pending !== null}
                 className="text-xs px-3 py-1 rounded-full bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50"
               >
                 {side === "buy" ? `${value} ${CHAIN_CONFIG.symbol}` : `${value}%`}
@@ -278,6 +281,7 @@ export default function CurveTradePanel({
                 key={preset}
                 type="button"
                 aria-pressed={slippagePercent === preset}
+                disabled={pending !== null}
                 onClick={() => setSlippagePercent(preset)}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
                   slippagePercent === preset
@@ -349,7 +353,7 @@ export default function CurveTradePanel({
             <button
               type="button"
               onClick={() => applyQuickAmount(100)}
-              disabled={isDisabledMarket || balance.isZero()}
+              disabled={isDisabledMarket || balance.isZero() || pending !== null}
               className={`${secondaryButtonClass} w-full`}
             >
               Sell full balance
