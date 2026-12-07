@@ -83,6 +83,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
     }
 
     setSubmitting(true);
+    let confirmedHash: string | undefined;
     try {
       const network = await signer.provider?.getNetwork();
       if (!network || network.chainId !== CHAIN_CONFIG.chainId) {
@@ -98,10 +99,18 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         factoryAt(signer).createToken(cleanName, cleanSymbol, { value: fee }),
       );
       if (!receipt) return;
+      confirmedHash = receipt.transactionHash;
 
       const created = findTokenCreated(receipt.logs);
       if (!created) {
-        toast.error('Token created, but the TokenCreated event was not found');
+        toast.warning('Token creation confirmed, but its address could not be found', {
+          duration: Infinity,
+          description: 'Do not launch again. Check the confirmed transaction in the explorer to find your token.',
+          action: {
+            label: 'View TX',
+            onClick: () => window.open(`${CHAIN_CONFIG.blockExplorer}/tx/${receipt.transactionHash}`, '_blank', 'noopener,noreferrer'),
+          },
+        });
         return;
       }
       const token = ethers.utils.getAddress(created.token);
@@ -152,7 +161,19 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         search: { initialBuy: initialBuy.trim() },
       });
     } catch (launchError) {
-      toast.error('Launch failed', { description: decodeRpcError(launchError) });
+      if (confirmedHash) {
+        const hash = confirmedHash;
+        toast.warning('Token creation confirmed, but follow-up processing failed', {
+          duration: Infinity,
+          description: 'Do not launch again. Check the transaction in the explorer to find your token.',
+          action: {
+            label: 'View TX',
+            onClick: () => window.open(`${CHAIN_CONFIG.blockExplorer}/tx/${hash}`, '_blank', 'noopener,noreferrer'),
+          },
+        });
+      } else {
+        toast.error('Launch failed', { description: decodeRpcError(launchError) });
+      }
     } finally {
       setSubmitting(false);
     }
