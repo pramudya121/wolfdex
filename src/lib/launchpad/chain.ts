@@ -379,7 +379,7 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
   };
 }
 
-export const ACTIVITY_WINDOW_SECONDS = 7 * SECONDS_PER_DAY;
+export const ACTIVITY_WINDOW_SECONDS = 1 * SECONDS_PER_DAY;
 const MAX_ACTIVITY_LOGS = 500;
 const MAX_HOLDER_CANDIDATES = 100;
 const tokenEvents = new ethers.utils.Interface(LAUNCH_TOKEN_ABI);
