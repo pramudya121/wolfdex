@@ -7,6 +7,7 @@ import AIAgentPanel from "@/components/dex/AIAgentPanel";
 import GlobalTxNotifier from "@/components/dex/GlobalTxNotifier";
 import GlobalLimitWatcher from "@/components/dex/GlobalLimitWatcher";
 import PageTransition from "@/components/dex/PageTransition";
+import PageGate from "@/components/dex/PageGate";
 import RegistryHydrator from "@/components/dex/RegistryHydrator";
 import ScrollToTop from "@/components/dex/ScrollToTop";
 import RouteProgressBar from "@/components/dex/RouteProgressBar";
@@ -93,7 +94,9 @@ function AppLayout() {
       />
       <main className="pt-20 pb-12 px-4 relative" style={{ zIndex: 1 }}>
         <PageTransition>
-          <Outlet />
+          <PageGate>
+            <Outlet />
+          </PageGate>
         </PageTransition>
       </main>
       <AIAgentPanel />

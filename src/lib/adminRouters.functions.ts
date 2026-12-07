@@ -23,7 +23,7 @@ export function buildRouterMessage(address: string, timestamp: number) {
   return `WolfDex Admin\nTrack router: ${address.toLowerCase()}\nTimestamp: ${timestamp}`;
 }
 
-async function readAggregatorOwner(): Promise<string> {
+export async function readAggregatorOwner(): Promise<string> {
   const res = await fetch(CHAIN_CONFIG.rpcUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
