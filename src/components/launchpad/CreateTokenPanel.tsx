@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { BigNumber, ethers, type ContractReceipt } from 'ethers';
+import { ethers, type ContractReceipt } from 'ethers';
 import { useNavigate } from '@tanstack/react-router';
 import { Rocket } from 'lucide-react';
 import { toast } from 'sonner';
@@ -26,9 +26,9 @@ interface CreateTokenPanelProps {
 
 export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) {
   const navigate = useNavigate();
-  const { wallet } = useDexContext();
+  const { wallet, setShowWalletModal } = useDexContext();
   const { addToken } = useCustomTokens();
-  const { data: factory } = useFactoryInfo();
+  const { data: factory, mutate: refreshFactory } = useFactoryInfo();
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState('');
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -60,6 +60,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
 
   const validate = (): string | null => {
     if (!wallet.signer) return 'Connect your wallet first';
+    if (factory?.creationFee == null) return 'Creation fee is unavailable. Wait for the network and try again.';
     if (!cleanName) return 'Token name is required';
     if (cleanName.length > MAX_NAME_LENGTH) return `Token name must be ${MAX_NAME_LENGTH} characters or less`;
     if (!cleanSymbol) return 'Token symbol is required';
@@ -83,7 +84,16 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
 
     setSubmitting(true);
     try {
-      const fee = factory?.creationFee ?? BigNumber.from(0);
+      const network = await signer.provider?.getNetwork();
+      if (!network || network.chainId !== CHAIN_CONFIG.chainId) {
+        throw new Error(`Switch your wallet to ${CHAIN_CONFIG.chainName} before launching.`);
+      }
+      const fee = await factoryAt(signer).creationFee();
+      if (!factory?.creationFee || !fee.eq(factory.creationFee)) {
+        await refreshFactory();
+        toast.error('Creation fee changed', { description: 'Review the updated fee before launching.' });
+        return;
+      }
       const receipt = await sendLaunchpadTx<ContractReceipt>('Create token', () =>
         factoryAt(signer).createToken(cleanName, cleanSymbol, { value: fee }),
       );
@@ -95,9 +105,9 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         return;
       }
       const token = ethers.utils.getAddress(created.token);
-      const meta = await fetchTokenMeta(token);
-      const displayName = meta.name ?? cleanName;
-      const displaySymbol = meta.symbol ?? cleanSymbol;
+      const meta = await fetchTokenMeta(token).catch(() => null);
+      const displayName = meta?.name ?? cleanName;
+      const displaySymbol = meta?.symbol ?? cleanSymbol;
 
       let logoUrl: string | null = null;
       if (logoFile) {
@@ -115,7 +125,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
           address: token,
           name: displayName,
           symbol: displaySymbol,
-          decimals: meta.decimals,
+          decimals: meta?.decimals ?? 18,
           logo_url: logoUrl,
           creator: wallet.address,
         });
@@ -127,7 +137,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         address: token,
         symbol: displaySymbol,
         name: displayName,
-        decimals: meta.decimals,
+        decimals: meta?.decimals ?? 18,
         logo: logoUrl ?? FALLBACK_TOKEN_LOGO,
       });
       onLaunched?.();
@@ -154,7 +164,12 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
       description="Deploys a bonding-curve token from the factory."
       icon={<Rocket className="h-5 w-5 text-wolf-pink" />}
     >
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+        <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
+          <span className="rounded-full border border-wolf-border/40 bg-wolf-surface px-3 py-1">1. Token details</span>
+          <span className="rounded-full border border-wolf-border/40 bg-wolf-surface px-3 py-1">2. Confirm in wallet</span>
+          <span className="rounded-full border border-wolf-border/40 bg-wolf-surface px-3 py-1">3. Optional initial buy</span>
+        </div>
         <Field id="launch-logo" label="Logo (optional)" hint="PNG, JPG, GIF or WEBP, up to 512 KB">
           <div className="mt-1 flex items-center gap-3">
             <div
@@ -221,13 +236,17 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         </Field>
 
         <Notice>
-          Creation fee: <span className="font-semibold">{fmtEth(factory?.creationFee ?? null)}</span>. The token starts
-          trading on its bonding curve as soon as it is created.
+          <span className="font-semibold">Creation fee: {factory?.creationFee != null ? fmtEth(factory.creationFee) : 'Unavailable'}</span>
+          <span className="block text-muted-foreground">The fee is checked again before your wallet confirmation. If it changes, review it before trying again. Network gas fees are additional.</span>
         </Notice>
 
-        <button type="submit" disabled={submitting} className={primaryButtonClass}>
-          {submitting ? 'Launching…' : initialBuy.trim() ? 'Launch token (step 1 of 2)' : 'Launch token'}
-        </button>
+        {wallet.isConnected ? (
+          <button type="submit" disabled={submitting} className={primaryButtonClass}>
+            {submitting ? 'Launching…' : initialBuy.trim() ? 'Launch token (step 1 of 2)' : 'Launch token'}
+          </button>
+        ) : (
+          <button type="button" onClick={() => setShowWalletModal(true)} className={primaryButtonClass}>Connect wallet to launch</button>
+        )}
       </form>
     </Panel>
   );

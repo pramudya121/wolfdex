@@ -4,7 +4,7 @@ import type { BigNumber } from "ethers";
 import { Grid2X2, List, Plus, Settings2 } from "lucide-react";
 import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import { useDexContext } from "@/context/DexContext";
-import { useFactoryInfo, useLaunchpadTokens } from "@/hooks/useLaunchpad";
+import { useFactoryInfo, useLaunchpadTokens, useLaunchpadTradeWindows } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
 import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
@@ -59,6 +59,7 @@ export default function LaunchpadView() {
   const { wallet } = useDexContext();
   const nativeUsd = useNativeUsdPrice();
   const { data: tokens, error, isLoading, mutate } = useLaunchpadTokens();
+  const { data: tradeWindows, isLoading: loadingTradeWindows } = useLaunchpadTradeWindows(tokens);
   const { data: factory } = useFactoryInfo();
   const { tokens: registryTokens } = useLaunchpadRegistry();
   const [filter, setFilter] = useState<MarketFilter>("all");
@@ -68,7 +69,10 @@ export default function LaunchpadView() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [watchlist, setWatchlist] = useState<ReadonlySet<string>>(() => new Set());
 
-  const launches = useMemo(() => tokens ?? [], [tokens]);
+  const launches = useMemo(() => (tokens ?? []).map((token) => ({
+    ...token,
+    ...(tradeWindows?.[token.token.toLowerCase()] ?? {}),
+  })), [tokens, tradeWindows]);
   const logoByAddress = useMemo(
     () => new Map(registryTokens.map((r) => [r.address.toLowerCase(), r.logo_url ?? ''])),
     [registryTokens],
@@ -145,11 +149,11 @@ export default function LaunchpadView() {
       </header>
 
       <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Launches" value={String(factory?.allTokensLength ?? launches.length)} />
-        <Stat label="Graduated" value={String(graduatedCount)} hint="Among the latest launches" />
+        <Stat label="Launches" value={factory?.allTokensLength != null ? String(factory.allTokensLength) : tokens ? String(launches.length) : "—"} />
+        <Stat label="Graduated" value={tokens ? String(graduatedCount) : "—"} hint="Among the latest launches" />
         <Stat
           label="Your launches"
-          value={myLaunchCount === null ? "Connect wallet" : String(myLaunchCount)}
+          value={myLaunchCount === null ? "Connect wallet" : tokens ? String(myLaunchCount) : "—"}
         />
         <Stat label="Creation fee" value={fmtEth(factory?.creationFee ?? null, 4)} />
       </dl>
@@ -162,7 +166,7 @@ export default function LaunchpadView() {
             </h2>
             <p className="text-xs text-muted-foreground">
               {visible.length} of {launches.length} launches ·{" "}
-              {filter === "trending" ? "ranked by 24h change" : "ranked by market cap"}
+              {filter === "trending" ? "ranked by 24h change" : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`} · latest 30
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -298,7 +302,7 @@ export default function LaunchpadView() {
             {launches.length === 0
               ? "No bonding-curve tokens yet. Launch the first one."
               : filter === "trending" && trendingCount === 0
-                ? "No 24-hour price movement has been observed yet."
+                ? loadingTradeWindows ? "Loading 24-hour activity…" : "No 24-hour price movement is available. Network activity data may be unavailable."
                 : "No launches match these filters."}
           </Notice>
         )}

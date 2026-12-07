@@ -8,14 +8,10 @@ import {
   Pie,
   Cell,
   ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
   Tooltip,
-  CartesianGrid,
 } from "recharts";
 import { Link } from "@tanstack/react-router";
+import { Wallet, RefreshCw, Copy, Gift } from "lucide-react";
 import { useDexContext } from "@/context/DexContext";
 import BorderBeam from "./ui/BorderBeam";
 import NumberTicker from "./ui/NumberTicker";
@@ -69,7 +65,7 @@ export default function PortfolioView({
   isConnected: boolean;
   getTokenBalance: (addr: string) => Promise<string>;
 }) {
-  const { wallet, dex, farming, setShowAgent, getCachedPairsWithInfo } = useDexContext();
+  const { wallet, dex, farming, setShowAgent, setShowWalletModal, getCachedPairsWithInfo } = useDexContext();
   const { tokens: marketTokens, nativeUsd } = useMarketData();
   const marketPricesRef = useRef(
     new Map(marketTokens.map((token) => [token.address.toLowerCase(), token.priceUsd])),
@@ -131,23 +127,8 @@ export default function PortfolioView({
       setProfileEditing(false);
       toast.success("Profile saved on this device");
     } catch {
-      toast.error("Could not save profile. Try a smaller image.");
+      toast.error("Could not save profile on this device.");
     }
-  };
-
-  const loadProfileImage = (field: "avatar" | "banner", file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Choose an image file");
-      return;
-    }
-    if (file.size > 1_500_000) {
-      toast.error("Choose an image smaller than 1.5 MB");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setProfile((current) => ({ ...current, [field]: String(reader.result) }));
-    reader.readAsDataURL(file);
   };
 
   // Aggregate farm data
@@ -273,40 +254,25 @@ export default function PortfolioView({
   }, []);
 
   const pnl = usePortfolioPnL(address);
-  // Real equity history derived from on-chain swap tx history. Falls back
-  // to a flat baseline at totalValue when the user has no swaps yet so the
-  // chart still renders cleanly.
-  const historyData = useMemo(() => {
-    if (pnl.equityHistory.length > 0) {
-      return pnl.equityHistory.map((p) => ({
-        date: p.date,
-        value: +(totalValue + p.value).toFixed(4),
-      }));
-    }
-    return Array.from({ length: 14 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (13 - i));
-      return {
-        date: d.toLocaleDateString("en", { month: "short", day: "numeric" }),
-        value: +totalValue.toFixed(4),
-      };
-    });
-  }, [pnl.equityHistory, totalValue]);
 
   const tokenPieData = balances.map((b) => ({ name: b.token.symbol, value: b.value }));
-  const lpPieData = lpPositions.map((lp) => ({
-    name: `${lp.symbol0}/${lp.symbol1}`,
-    value: parseFloat(lp.lpBalance),
-  }));
   const shortAddr = address ? `${address.slice(0, 8)}...${address.slice(-6)}` : "";
 
   if (!isConnected) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[50vh]">
-        <div className="text-6xl mb-4">🐺</div>
-        <h2 className="text-2xl font-bold wolf-gradient-text mb-4">Portfolio</h2>
-        <p className="text-muted-foreground mb-6">Connect your wallet to view your portfolio</p>
-      </div>
+      <main className="mx-auto w-full max-w-6xl px-4 pb-16">
+        <div className="flex flex-col gap-2 border-b border-wolf-border/40 pb-7">
+          <p className="text-sm font-semibold text-wolf-pink">YOUR WALLET</p>
+          <h1 className="text-3xl font-bold sm:text-4xl">Portfolio</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">Your tokens, liquidity positions, and farming rewards, all in one place.</p>
+        </div>
+        <section className="mx-auto my-12 flex max-w-xl flex-col items-center gap-4 rounded-3xl border border-wolf-border/40 bg-wolf-surface/50 px-6 py-12 text-center sm:my-20">
+          <div className="flex size-16 items-center justify-center rounded-2xl border border-wolf-border/40 bg-wolf-dark text-wolf-pink"><Wallet className="size-7" aria-hidden="true" /></div>
+          <h2 className="text-xl font-bold">Connect your wallet</h2>
+          <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">Connect a wallet to see your assets and positions on {CHAIN_CONFIG.chainName}.</p>
+          <button type="button" onClick={() => setShowWalletModal(true)} className="wolf-btn-primary rounded-xl px-6 py-3 text-sm font-semibold">Connect wallet</button>
+        </section>
+      </main>
     );
   }
 
@@ -354,22 +320,11 @@ export default function PortfolioView({
         aria-label="Wallet profile"
         className="wolf-card mb-6 overflow-hidden rounded-xl scroll-mt-24"
       >
-        <div
-          className="relative flex min-h-36 items-end bg-wolf-surface bg-cover bg-center p-5"
-          style={
-            profile.banner
-              ? {
-                  backgroundImage: `linear-gradient(180deg, transparent, rgba(0,0,0,.72)), url("${profile.banner}")`,
-                }
-              : undefined
-          }
-        >
-          <div className="flex min-w-0 items-end gap-4">
-            <img
-              src={profile.avatar || "/images/wdex-logo.png"}
-              alt={profile.name ? `${profile.name} profile` : "Wallet profile"}
-              className="h-16 w-16 rounded-full border-2 border-wolf-border bg-wolf-dark object-cover"
-            />
+        <div className="flex flex-wrap items-center gap-4 bg-wolf-surface/50 p-5 sm:p-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-wolf-border/40 bg-wolf-dark text-wolf-pink">
+              <Wallet className="size-6" aria-hidden="true" />
+            </div>
             <div className="min-w-0 pb-1">
               <h2 className="truncate text-xl font-bold">{profile.name || shortAddr}</h2>
               <p className="truncate text-sm text-muted-foreground">
@@ -456,24 +411,6 @@ export default function PortfolioView({
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              Profile photo (max 1.5 MB)
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(event) => loadProfileImage("avatar", event.target.files?.[0])}
-                className="text-xs text-muted-foreground"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Banner image (max 1.5 MB)
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(event) => loadProfileImage("banner", event.target.files?.[0])}
-                className="text-xs text-muted-foreground"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
               X profile URL
               <input
                 type="url"
@@ -511,7 +448,7 @@ export default function PortfolioView({
             </label>
             <div className="flex items-center justify-between gap-3 sm:col-span-2">
               <p className="text-xs text-muted-foreground">
-                Profile data and images are stored locally in this browser for the connected wallet.
+                Profile details are stored only in this browser for the connected wallet.
               </p>
               <button
                 type="submit"
@@ -527,7 +464,7 @@ export default function PortfolioView({
       {/* Pending rewards (real, aggregated from all farms) */}
       <div className="wolf-card rounded-xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-xl">🎁</span>
+          <Gift className="size-5 text-wolf-pink" aria-hidden="true" />
           <div>
             <div className="text-xs text-muted-foreground">Total Pending Rewards</div>
             {totalPendingByToken.length === 0 ? (
@@ -559,7 +496,7 @@ export default function PortfolioView({
           onClick={harvestAll}
           className="wolf-btn-primary px-4 py-2 rounded-lg text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {harvestBusy ? "Harvesting…" : "🪙 Harvest All"}
+          {harvestBusy ? "Harvesting…" : "Harvest all"}
         </button>
       </div>
 
@@ -578,23 +515,23 @@ export default function PortfolioView({
               <button
                 onClick={() => navigator.clipboard.writeText(address || "")}
                 className="hover:text-foreground"
+                aria-label="Copy wallet address"
               >
-                📋
+                <Copy className="size-4" aria-hidden="true" />
               </button>
             </div>
             <button onClick={loadPortfolio} className="text-xs text-wolf-pink hover:underline mt-1">
-              🔄 Refresh
+              Refresh balances
             </button>
           </div>
         </BorderBeam>
         {[
           { icon: "🪙", label: "Tokens", num: balances.length, isNum: true },
           {
-            icon: "📈",
-            label: `PnL (${pnl.tradeCount} trades)`,
-            num: pnl.realizedTotal,
+            label: "Recorded swaps",
+            num: pnl.tradeCount,
             isNum: true,
-            signed: true,
+            signed: false,
           },
           {
             icon: "🌾",
@@ -605,7 +542,7 @@ export default function PortfolioView({
         ].map((s) => (
           <BorderBeam key={s.label} rounded="rounded-xl">
             <div className="wolf-stat-card rounded-xl p-4">
-              <div className="text-xl mb-1">{s.icon}</div>
+
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
                 {s.label}
               </div>
@@ -665,39 +602,19 @@ export default function PortfolioView({
         <>
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-            <div className="wolf-card rounded-xl p-4">
-              <h3 className="font-bold text-sm mb-3">Token value history · USD</h3>
-              <ResponsiveContainer width="100%" height={180}>
-                <AreaChart data={historyData}>
-                  <defs>
-                    <linearGradient id="portGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#333" />
-                  <XAxis dataKey="date" tick={{ fontSize: 9, fill: "#888" }} />
-                  <YAxis tick={{ fontSize: 9, fill: "#888" }} />
-                  <Tooltip
-                    contentStyle={{
-                      background: "#1a1a2e",
-                      border: "1px solid #333",
-                      borderRadius: 8,
-                      fontSize: 11,
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="value"
-                    stroke="#10b981"
-                    fill="url(#portGrad)"
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            <div className="wolf-card flex flex-col gap-4 rounded-xl p-5">
+              <div>
+                <h3 className="text-sm font-bold">Activity overview</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Based on transactions recorded on this device.</p>
+              </div>
+              <div className="flex flex-1 flex-col justify-center gap-1">
+                <p className="text-3xl font-bold">{pnl.tradeCount}</p>
+                <p className="text-sm text-muted-foreground">recorded swaps</p>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">Historical profit and loss is not available without reliable historical pricing.</p>
             </div>
             <div className="wolf-card rounded-xl p-4">
-              <h3 className="font-bold text-sm mb-3">🍩 Token Allocation</h3>
+              <h3 className="font-bold text-sm mb-3">Token allocation</h3>
               {tokenPieData.length > 0 ? (
                 <ResponsiveContainer width="100%" height={180}>
                   <PieChart>
@@ -739,48 +656,19 @@ export default function PortfolioView({
                 ))}
               </div>
             </div>
-            <div id="liquidity" className="wolf-card rounded-xl p-4 scroll-mt-24">
-              <h3 className="font-bold text-sm mb-3">LP Allocation</h3>
-              {lpPieData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={180}>
-                  <PieChart>
-                    <Pie
-                      data={lpPieData}
-                      dataKey="value"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={40}
-                      outerRadius={70}
-                      paddingAngle={2}
-                    >
-                      {lpPieData.map((_, i) => (
-                        <Cell key={i} fill={COLORS[(i + 3) % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        background: "#1a1a2e",
-                        border: "1px solid #333",
-                        borderRadius: 8,
-                        fontSize: 11,
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              ) : (
-                <p className="text-center text-muted-foreground py-10 text-sm">No LP positions</p>
-              )}
-              <div className="flex flex-wrap gap-2 mt-2">
-                {lpPieData.slice(0, 5).map((d, i) => (
-                  <span key={d.name} className="flex items-center gap-1 text-[10px]">
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ background: COLORS[(i + 3) % COLORS.length] }}
-                    />{" "}
-                    {d.name}
-                  </span>
-                ))}
-              </div>
+            <div id="liquidity" className="wolf-card scroll-mt-24 rounded-xl p-4">
+              <h3 className="mb-1 text-sm font-bold">Liquidity positions</h3>
+              <p className="text-xs text-muted-foreground">Wallet-held LP tokens · first 30 pools scanned</p>
+              {lpPositions.length > 0 ? (
+                <div className="mt-4 flex flex-col gap-3">
+                  {lpPositions.map((lp) => (
+                    <div key={lp.pairAddress} className="flex items-center justify-between gap-3 border-b border-wolf-border/20 pb-3 text-sm last:border-0">
+                      <span className="font-semibold">{lp.symbol0} / {lp.symbol1}</span>
+                      <span className="text-right text-muted-foreground">{parseFloat(lp.lpBalance).toLocaleString(undefined, { maximumFractionDigits: 6 })} LP<br /><span className="text-xs">{lp.share.toFixed(4)}% pool share</span></span>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="py-10 text-center text-sm text-muted-foreground">No LP positions found.</p>}
             </div>
           </div>
 
@@ -791,9 +679,10 @@ export default function PortfolioView({
                 <h3 className="font-bold text-sm">Token Balances</h3>
                 <button
                   onClick={loadPortfolio}
-                  className="text-xs text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="Refresh token balances"
                 >
-                  🔄
+                  <RefreshCw className="size-4" aria-hidden="true" />
                 </button>
               </div>
               <div className="space-y-1">
@@ -845,43 +734,19 @@ export default function PortfolioView({
               </div>
             </div>
             <div className="space-y-4">
-              <div className="wolf-card rounded-xl p-4">
-                <h3 className="font-bold text-sm mb-3">🏆 Airdrop Rank</h3>
-                <div className="flex items-center gap-3 mb-3">
-                  <div
-                    className="w-12 h-12 rounded-full flex items-center justify-center text-xl font-black"
-                    style={{
-                      background: "linear-gradient(135deg, #e040a0, #8b5cf6)",
-                      border: "2px solid #e040a0",
-                    }}
-                  >
-                    🐺
-                  </div>
-                  <div>
-                    <div className="font-medium text-sm">{shortAddr}</div>
-                    <span
-                      className="text-[10px] px-2 py-0.5 rounded-full font-medium"
-                      style={{ background: "rgba(224,64,160,0.2)", color: "#e040a0" }}
-                    >
-                      #? Silver
-                    </span>
+              <div className="wolf-card rounded-xl p-5">
+                <h3 className="font-bold text-sm">Wallet overview</h3>
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-wolf-surface text-wolf-pink"><Wallet className="size-5" aria-hidden="true" /></div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{shortAddr}</p>
+                    <p className="text-xs text-muted-foreground">{CHAIN_CONFIG.chainName}</p>
                   </div>
                 </div>
-                <div>
-                  <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
-                    <span>Progress to Gold</span>
-                    <span>0%</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-wolf-dark overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: "0%", background: "#e040a0" }}
-                    />
-                  </div>
-                </div>
+                <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Balances are refreshed manually. Token values exclude liquidity and farming positions.</p>
               </div>
               <div className="wolf-card rounded-xl p-4">
-                <h3 className="font-bold text-sm mb-3">⚡ Quick Actions</h3>
+                <h3 className="font-bold text-sm mb-3">Quick actions</h3>
                 <div className="space-y-2">
                   <button
                     onClick={() => {
@@ -942,7 +807,7 @@ export default function PortfolioView({
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-wolf-green opacity-60"></span>
                     <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-wolf-green"></span>
                   </span>
-                  Live
+                  Manual refresh
                 </span>
               </h3>
               <div className="flex items-center gap-3 text-[11px] text-muted-foreground">

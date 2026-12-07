@@ -4,6 +4,7 @@ import {
   fetchAntiBotCheck,
   fetchAntiBotState,
   fetchCurveDetail,
+  fetchCurveTradeWindow,
   fetchCurveUserState,
   fetchFactoryInfo,
   fetchFeeManagerState,
@@ -16,12 +17,27 @@ import {
   ownerOf,
   quoteCurve,
   type TradeSide,
+  type LaunchTokenSummary,
 } from '@/lib/launchpad/chain';
 
 const LIVE_REFRESH_MS = 15_000;
 
 export const useLaunchpadTokens = () =>
   useSWR('launchpad:tokens', fetchLaunchpadTokens, { refreshInterval: 30_000 });
+
+export const useLaunchpadTradeWindows = (tokens?: LaunchTokenSummary[]) => {
+  const key = tokens?.map((token) => token.token.toLowerCase()).join(',');
+  return useSWR(key ? ['launchpad:trade-windows', key] : null, async () => {
+    const results: Record<string, Awaited<ReturnType<typeof fetchCurveTradeWindow>>> = {};
+    const candidates = (tokens ?? []).filter((token) => token.priceWei && token.curve !== '0x0000000000000000000000000000000000000000');
+    for (let i = 0; i < candidates.length; i += 2) {
+      await Promise.all(candidates.slice(i, i + 2).map(async (token) => {
+        results[token.token.toLowerCase()] = await fetchCurveTradeWindow(token.curve, token.priceWei!);
+      }));
+    }
+    return results;
+  }, { refreshInterval: 60_000, revalidateOnFocus: false });
+};
 
 export const useFactoryInfo = () =>
   useSWR('launchpad:factory', fetchFactoryInfo, { refreshInterval: 60_000 });
@@ -59,11 +75,11 @@ export const useCurveUserState = (curve?: string | null, account?: string | null
     { refreshInterval: LIVE_REFRESH_MS },
   );
 
-export const useCurveQuote = (curve: string | undefined, side: TradeSide, amount: BigNumber | null, feeBps: number) =>
+export const useCurveQuote = (curve: string | undefined, side: TradeSide, amount: BigNumber | null, feeBps: number | null) =>
   useSWR(
-    curve && amount && amount.gt(0) ? ['launchpad:quote', curve, side, amount.toString(), feeBps] : null,
+    curve && amount && amount.gt(0) && feeBps !== null ? ['launchpad:quote', curve, side, amount.toString(), feeBps] : null,
     ([, c, s, a, fee]: [string, string, TradeSide, string, number]) => quoteCurve(c, s, BigNumber.from(a), fee),
-    { keepPreviousData: true },
+    { refreshInterval: LIVE_REFRESH_MS },
   );
 
 export const useAntiBotCheck = (account?: string | null, ethWei?: BigNumber | null) =>

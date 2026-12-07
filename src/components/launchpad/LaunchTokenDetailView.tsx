@@ -38,7 +38,7 @@ export default function LaunchTokenDetailView({
 }) {
   const isValidAddress = ethers.utils.isAddress(address);
   const { data: detail, error, isLoading, mutate } = useCurveDetail(isValidAddress ? address : undefined);
-  const { data: activity, mutate: mutateActivity } = useCurveActivity(detail?.curve, detail?.token);
+  const { data: activity, error: activityError, isLoading: activityLoading, mutate: mutateActivity } = useCurveActivity(detail?.curve, detail?.token);
   const { tokens: registryTokens } = useLaunchpadRegistry();
 
   if (!isValidAddress) {
@@ -98,6 +98,18 @@ export default function LaunchTokenDetailView({
       <div className="mt-5">
         <CurveStatsRow detail={detail} activity={activity} />
       </div>
+
+      {activityError && (
+        <div className="mt-5">
+          <Notice tone="warn">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>Activity could not be loaded from the network. Chart and holder data may be incomplete.</span>
+              <button type="button" onClick={() => void mutateActivity()} className={secondaryButtonClass}>Retry activity</button>
+            </div>
+          </Notice>
+        </div>
+      )}
+      {activityLoading && !activity && <p className="mt-5 text-sm text-muted-foreground" role="status">Loading recent on-chain activity…</p>}
 
       <div className="mt-5 grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
         <div className="space-y-4 min-w-0">

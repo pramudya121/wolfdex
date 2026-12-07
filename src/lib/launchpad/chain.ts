@@ -151,7 +151,7 @@ export async function blockRangeForSeconds(provider: ethers.providers.Provider, 
   const blocksSampled = latest - sampleNumber;
   const secondsPerBlock =
     blocksSampled > 0 && head.timestamp > sample.timestamp ? (head.timestamp - sample.timestamp) / blocksSampled : 2;
-  return { latest, fromBlock: Math.max(0, latest - Math.ceil(SECONDS_PER_DAY / secondsPerBlock)) };
+  return { latest, fromBlock: Math.max(0, latest - Math.ceil(seconds / secondsPerBlock)) };
 }
 
 /**
@@ -210,7 +210,6 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
         graduated: curveAt(curve).graduated(),
         ready: curveAt(curve).isGraduationReady(),
       });
-  const trade = isZeroAddress(curve) || !market?.price ? null : await fetchCurveTradeWindow(curve, market.price);
   return {
     token,
     curve,
@@ -229,8 +228,8 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     progress: clampPercent(market?.progress),
     graduated: market?.graduated ?? null,
     graduationReady: market?.ready ?? null,
-    trades24h: trade?.trades24h ?? null,
-    change24hPercent: trade?.change24hPercent ?? null,
+    trades24h: null,
+    change24hPercent: null,
   };
 }
 
@@ -273,8 +272,8 @@ export interface CurveDetail {
   realEthReserves: BigNumber | null;
   priceWei: BigNumber | null;
   progress: number | null;
-  protocolFeeBps: number;
-  creatorFeeBps: number;
+  protocolFeeBps: number | null;
+  creatorFeeBps: number | null;
   maxFeeBps: number | null;
   feeRecipient: string | null;
   maxBuyEth: BigNumber | null;
@@ -355,8 +354,8 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
     realEthReserves: reserves?.[3] ?? null,
     priceWei: curveState.priceWei,
     progress: clampPercent(curveState.progress),
-    protocolFeeBps: Number(curveState.protocolFeeBps ?? 0),
-    creatorFeeBps: Number(curveState.creatorFeeBps ?? 0),
+    protocolFeeBps: toNumberOrNull(curveState.protocolFeeBps),
+    creatorFeeBps: toNumberOrNull(curveState.creatorFeeBps),
     maxFeeBps: toNumberOrNull(curveState.maxFeeBps),
     feeRecipient: curveState.feeRecipient ?? null,
     maxBuyEth: curveState.maxBuyEth,

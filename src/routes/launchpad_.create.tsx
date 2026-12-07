@@ -31,6 +31,10 @@ function LaunchTokenCreatePage() {
           Set up your token details and choose an optional initial buy. Your purchase quote will be shown for review before you confirm it in your wallet.
         </p>
       </header>
+      <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <span className="rounded-full border border-wolf-border/40 bg-wolf-surface/60 px-3 py-1">LitVM LiteForge</span>
+        <span>Review your details before confirming on-chain.</span>
+      </div>
       <CreateTokenPanel />
     </main>
   );
