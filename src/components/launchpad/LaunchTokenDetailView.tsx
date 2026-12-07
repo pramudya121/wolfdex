@@ -1,26 +1,29 @@
-import type { ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ethers } from 'ethers';
-import { useCurveActivity } from '@/hooks/useCurveActivity';
-import { useCurveDetail } from '@/hooks/useLaunchpad';
-import { useLaunchpadRegistry } from '@/hooks/useLaunchpadRegistry';
-import { decodeRpcError } from '@/lib/rpc';
-import CurveActivityTabs from './CurveActivityTabs';
-import CurveChartPanel from './CurveChartPanel';
-import CurveHeader from './CurveHeader';
-import CurveInfoCard from './CurveInfoCard';
-import CurveOwnerPanel from './CurveOwnerPanel';
-import CurveReferralCard from './CurveReferralCard';
-import CurveStatsRow from './CurveStatsRow';
-import CurveTradePanel from './CurveTradePanel';
-import TokenHoldingsPanel from './TokenHoldingsPanel';
-import { FALLBACK_TOKEN_LOGO, Notice, Skeleton, secondaryButtonClass } from './ui';
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { ethers } from "ethers";
+import { useCurveActivity } from "@/hooks/useCurveActivity";
+import { useCurveDetail } from "@/hooks/useLaunchpad";
+import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
+import { decodeRpcError } from "@/lib/rpc";
+import CurveActivityTabs from "./CurveActivityTabs";
+import CurveChartPanel from "./CurveChartPanel";
+import CurveHeader from "./CurveHeader";
+import CurveInfoCard from "./CurveInfoCard";
+import CurveOwnerPanel from "./CurveOwnerPanel";
+import CurveReferralCard from "./CurveReferralCard";
+import CurveStatsRow from "./CurveStatsRow";
+import CurveTradePanel from "./CurveTradePanel";
+import TokenHoldingsPanel from "./TokenHoldingsPanel";
+import { FALLBACK_TOKEN_LOGO, Notice, Skeleton, secondaryButtonClass } from "./ui";
 
 function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="relative max-w-7xl mx-auto px-4 pt-6 pb-20">
       <nav aria-label="Breadcrumb" className="mb-5 text-sm">
-        <Link to="/launchpad" className="text-muted-foreground hover:text-wolf-pink transition-colors">
+        <Link
+          to="/launchpad"
+          className="text-muted-foreground hover:text-wolf-pink transition-colors"
+        >
           ← Launchpad
         </Link>
       </nav>
@@ -31,14 +34,24 @@ function Shell({ children }: { children: ReactNode }) {
 
 export default function LaunchTokenDetailView({
   address,
-  initialBuyAmount = '',
+  initialBuyAmount = "",
 }: {
   address: string;
   initialBuyAmount?: string;
 }) {
   const isValidAddress = ethers.utils.isAddress(address);
-  const { data: detail, error, isLoading, mutate } = useCurveDetail(isValidAddress ? address : undefined);
-  const { data: activity, error: activityError, isLoading: activityLoading, mutate: mutateActivity } = useCurveActivity(detail?.curve, detail?.token);
+  const {
+    data: detail,
+    error,
+    isLoading,
+    mutate,
+  } = useCurveDetail(isValidAddress ? address : undefined);
+  const {
+    data: activity,
+    error: activityError,
+    isLoading: activityLoading,
+    mutate: mutateActivity,
+  } = useCurveActivity(detail?.curve, detail?.token);
   const { tokens: registryTokens } = useLaunchpadRegistry();
 
   if (!isValidAddress) {
@@ -85,7 +98,8 @@ export default function LaunchTokenDetailView({
   }
 
   const logo =
-    registryTokens.find((r) => r.address.toLowerCase() === detail.token.toLowerCase())?.logo_url ?? FALLBACK_TOKEN_LOGO;
+    registryTokens.find((r) => r.address.toLowerCase() === detail.token.toLowerCase())?.logo_url ??
+    FALLBACK_TOKEN_LOGO;
   const refresh = () => {
     void mutate();
     void mutateActivity();
@@ -103,20 +117,36 @@ export default function LaunchTokenDetailView({
         <div className="mt-5">
           <Notice tone="warn">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>Activity could not be loaded from the network. Chart and holder data may be incomplete.</span>
-              <button type="button" onClick={() => void mutateActivity()} className={secondaryButtonClass}>Retry activity</button>
+              <span>
+                Activity could not be loaded from the network. Chart and holder data may be
+                incomplete.
+              </span>
+              <button
+                type="button"
+                onClick={() => void mutateActivity()}
+                className={secondaryButtonClass}
+              >
+                Retry activity
+              </button>
             </div>
           </Notice>
         </div>
       )}
-      {activityLoading && !activity && <p className="mt-5 text-sm text-muted-foreground" role="status">Loading recent on-chain activity…</p>}
+      {activityLoading && !activity && (
+        <p className="mt-5 text-sm text-muted-foreground" role="status">
+          Loading recent on-chain activity…
+        </p>
+      )}
 
-      <div className="mt-5 grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-        <div className="space-y-4 min-w-0">
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-4">
           <CurveChartPanel detail={detail} activity={activity} />
           <CurveActivityTabs detail={detail} activity={activity} />
         </div>
-        <aside aria-label="Trade and token details" className="space-y-4 min-w-0 lg:sticky lg:top-20">
+        <aside
+          aria-label="Trade and token details"
+          className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20"
+        >
           <CurveTradePanel detail={detail} onTraded={refresh} initialBuyAmount={initialBuyAmount} />
           <CurveInfoCard detail={detail} trades={activity?.trades} logo={logo} />
           <CurveReferralCard detail={detail} />
