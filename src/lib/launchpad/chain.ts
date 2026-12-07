@@ -429,6 +429,7 @@ async function getLogsInChunks(
   for (let from = fromBlock; from <= toBlock; from += MAX_LOG_BLOCK_RANGE) {
     chunks.push({ from, to: Math.min(from + MAX_LOG_BLOCK_RANGE - 1, toBlock) });
   }
+  console.log("[v0] getLogs start", { chunks: chunks.length, fromBlock, toBlock, topic: filter.topics?.[0] });
   const results: ethers.providers.Log[][] = [];
   for (let i = 0; i < chunks.length; i += LOG_REQUEST_CONCURRENCY) {
     const batch = await Promise.all(
@@ -436,6 +437,7 @@ async function getLogsInChunks(
         provider.getLogs({ ...filter, fromBlock: chunk.from, toBlock: chunk.to }),
       ),
     );
+    console.log("[v0] getLogs batch done", { batchStart: i, logs: batch.reduce((n, b) => n + b.length, 0) });
     results.push(...batch);
   }
   return results.flat();
@@ -470,20 +472,26 @@ async function parseTradeLogs(provider: ethers.providers.Provider, logs: ethers.
 /** Reads Bought and Sold events and recent token transfers for the activity window. */
 export async function fetchCurveActivity(curve: string, token: string): Promise<CurveActivity> {
   const provider = getReadProvider();
+  console.log("[v0] activity start", { curve, token });
   const range = await blockRangeForSeconds(provider, ACTIVITY_WINDOW_SECONDS);
+  console.log("[v0] activity range", range);
   const [tradeLogs, transferLogs] = await Promise.all([
     getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, range.fromBlock, range.latest),
     getLogsInChunks(provider, { address: token, topics: [TRANSFER_TOPIC] }, range.fromBlock, range.latest),
   ]);
+  console.log("[v0] activity logs", { trades: tradeLogs.length, transfers: transferLogs.length });
 
   const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
+  console.log("[v0] activity trades parsed", trades.length);
 
   const recipients = [...new Set(transferLogs.map((log) => tokenEvents.parseLog(log).args.to as string))]
     .filter((address) => !isZeroAddress(address) && address.toLowerCase() !== curve.toLowerCase())
     .slice(-MAX_HOLDER_CANDIDATES);
   const balances = await Promise.all(
     recipients.map(async (address): Promise<TokenHolder | null> => {
+      console.log("[v0] holder balance start", address);
       const balance = await safe(tokenAt(token).balanceOf(address));
+      console.log("[v0] holder balance done", address, balance?.toString() ?? "failed");
       return balance ? { address, balance: balance as BigNumber } : null;
     }),
   );
@@ -491,6 +499,7 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     .filter((holder): holder is TokenHolder => holder !== null && holder.balance.gt(0))
     .sort((a, b) => (b.balance.gt(a.balance) ? 1 : -1));
 
+  console.log("[v0] activity done", { trades: trades.length, holders: holders.length });
   return { trades, holders, windowSeconds: ACTIVITY_WINDOW_SECONDS, headBlock: range.latest };
 }
 
