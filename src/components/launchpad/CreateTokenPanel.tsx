@@ -131,7 +131,11 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         logo: logoUrl ?? FALLBACK_TOKEN_LOGO,
       });
       onLaunched?.();
-      toast.success('Token launched', { description: `${displaySymbol} is now trading on its bonding curve.` });
+      toast.success('Step 1 of 2 complete: token created', {
+        description: initialBuy.trim()
+          ? `Next, confirm your initial buy of ${initialBuy.trim()} ${CHAIN_CONFIG.symbol} on the token page (step 2 of 2).`
+          : `${displaySymbol} is now trading on its bonding curve.`,
+      });
       void navigate({
         to: '/launchpad/$address',
         params: { address: token },
@@ -201,7 +205,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         <Field
           id="launch-initial-buy"
           label={`Initial buy (${CHAIN_CONFIG.symbol})`}
-          hint="Optional · prefilled on the token page for you to review and confirm"
+          hint="Optional · a second wallet confirmation that runs after the token is created"
         >
           <input
             id="launch-initial-buy"
@@ -222,7 +226,7 @@ export default function CreateTokenPanel({ onLaunched }: CreateTokenPanelProps) 
         </Notice>
 
         <button type="submit" disabled={submitting} className={primaryButtonClass}>
-          {submitting ? 'Launching…' : 'Launch token'}
+          {submitting ? 'Launching…' : initialBuy.trim() ? 'Launch token (step 1 of 2)' : 'Launch token'}
         </button>
       </form>
     </Panel>

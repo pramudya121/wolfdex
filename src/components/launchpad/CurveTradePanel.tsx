@@ -29,6 +29,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
   const [side, setSide] = useState<TradeSide>('buy');
   const [input, setInput] = useState(initialBuyAmount);
   const [pending, setPending] = useState<'trade' | 'approve' | null>(null);
+  const [initialBuyPending, setInitialBuyPending] = useState(initialBuyAmount !== '');
 
   const symbol = detail.symbol ?? 'TOKEN';
   const feeBps = detail.protocolFeeBps + detail.creatorFeeBps;
@@ -45,6 +46,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
   const slippageBps = Math.round(slippagePercent * 100);
   const minOut = quoteValue ? discountBps(quoteValue, slippageBps) : null;
   const needsApproval = side === 'sell' && !!amount && !!allowance && allowance.lt(amount);
+  const isInitialBuyStep = initialBuyPending && side === 'buy';
 
   const quoteText = (() => {
     if (!amount) return '—';
@@ -101,6 +103,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
           ? await sendLaunchpadTx<ContractReceipt>('Buy', () => curve.buy(minOut, { value: amount }))
           : await sendLaunchpadTx<ContractReceipt>('Sell', () => curve.sell(amount, minOut));
       if (receipt) {
+        setInitialBuyPending(false);
         setInput('');
         void mutateBalance();
         onTraded();
@@ -139,6 +142,7 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
             aria-pressed={side === option}
             onClick={() => {
               setSide(option);
+              setInitialBuyPending(false);
               setInput('');
             }}
             className={`py-2.5 rounded-lg text-sm font-semibold transition-colors ${
@@ -213,6 +217,12 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
       </fieldset>
 
       <div className="mt-5 space-y-3">
+        {isInitialBuyStep && (
+          <Notice>
+            Step 2 of 2: confirm your initial buy of {input} {CHAIN_CONFIG.symbol}. This is a separate transaction from
+            the token creation you already confirmed.
+          </Notice>
+        )}
         {blockReason && <Notice tone="warn">{blockReason}</Notice>}
         {quoteError && amount && <Notice tone="error">{decodeRpcError(quoteError)}</Notice>}
         {detail.tradingEnabled === false && (
@@ -237,7 +247,26 @@ export default function CurveTradePanel({ detail, onTraded, initialBuyAmount = '
             disabled={!!blockReason || !amount || !minOut || pending !== null || !!quoteError}
             className={primaryButtonClass}
           >
-            {pending === 'trade' ? 'Confirm in wallet…' : side === 'buy' ? `Buy ${symbol}` : `Sell ${symbol}`}
+            {pending === 'trade'
+              ? 'Confirm in wallet…'
+              : isInitialBuyStep
+                ? `Confirm initial buy (step 2 of 2)`
+                : side === 'buy'
+                  ? `Buy ${symbol}`
+                  : `Sell ${symbol}`}
+          </button>
+        )}
+
+        {isInitialBuyStep && pending === null && (
+          <button
+            type="button"
+            onClick={() => {
+              setInitialBuyPending(false);
+              setInput('');
+            }}
+            className={`${secondaryButtonClass} w-full`}
+          >
+            Skip initial buy
           </button>
         )}
 

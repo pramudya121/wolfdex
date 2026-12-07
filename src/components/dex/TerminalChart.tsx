@@ -44,6 +44,15 @@ function pricePrecision(p: number): number {
   return 12;
 }
 
+/** Fixed-point price text; avoids exponent notation that toPrecision produces for tiny prices. */
+function formatPrice(p: number): string {
+  return p.toFixed(pricePrecision(p));
+}
+
+function formatVolume(v: number): string {
+  return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
 export default function TerminalChart({
   pairAddress,
   baseSymbol,
@@ -63,6 +72,16 @@ export default function TerminalChart({
   const [range, setRange] = useState(0);
   const [invert, setInvert] = useState(false);
   const [mode, setMode] = useState<'candles' | 'area'>('candles');
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen]);
   const { candles: allCandles, loading, error, refresh } = usePairOHLC(pairAddress, { interval, invert });
 
   const candles = useMemo(() => {
@@ -127,7 +146,7 @@ export default function TerminalChart({
           vertLine: { color: 'rgba(232,193,90,0.55)', labelBackgroundColor: '#5c4a1a' },
           horzLine: { color: 'rgba(232,193,90,0.55)', labelBackgroundColor: '#5c4a1a' },
         },
-        localization: { priceFormatter: (p: number) => p.toPrecision(pricePrecision(p)) },
+        localization: { priceFormatter: formatPrice },
       });
 
       const precision = pricePrecision(lastPrice || 1);
@@ -162,12 +181,12 @@ export default function TerminalChart({
           legend.textContent = last ? ohlcText(last, mode) : '';
           return;
         }
-        legend.textContent =
+        const volume = (param.seriesData.get(volSeries) as { value?: number } | undefined)?.value;
+        const priceText =
           mode === 'candles' && data.open !== undefined
-            ? `O ${data.open.toPrecision(5)}  H ${data.high!.toPrecision(5)}  L ${data.low!.toPrecision(5)}  C ${data.close!.toPrecision(5)}`
-            : data.value !== undefined
-              ? `${data.value.toPrecision(5)}`
-              : '';
+            ? `O ${formatPrice(data.open)}  H ${formatPrice(data.high!)}  L ${formatPrice(data.low!)}  C ${formatPrice(data.close!)}`
+            : formatPrice(data.value ?? 0);
+        legend.textContent = volume !== undefined ? `${priceText}  V ${formatVolume(volume)}` : priceText;
       });
 
       if (disposed) {
@@ -190,7 +209,7 @@ export default function TerminalChart({
       priceLineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, hasData]);
+  }, [mode, hasData, interval]);
 
   // Feed data into the chart whenever candles change (live updates included).
   const candlesRef = useRef<Candle[]>([]);
@@ -240,7 +259,7 @@ export default function TerminalChart({
   };
 
   return (
-    <div className="w-full">
+    <div className={fullscreen ? 'fixed inset-0 z-50 overflow-auto bg-background p-4' : 'w-full'}>
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
         <div>
@@ -249,7 +268,7 @@ export default function TerminalChart({
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono text-wolf-gold">
-              {lastPrice > 0 ? lastPrice.toPrecision(6) : '—'}
+              {lastPrice > 0 ? formatPrice(lastPrice) : '—'}
             </span>
             {candles.length > 1 && (
               <span className={`text-xs font-bold font-mono ${change >= 0 ? 'text-wolf-green' : 'text-wolf-red'}`}>
@@ -301,6 +320,22 @@ export default function TerminalChart({
             ⇅
           </button>
           <button
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            disabled={!ready}
+            className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-gold transition-colors disabled:opacity-50"
+            title="Fit all candles in view"
+          >
+            Fit
+          </button>
+          <button
+            onClick={() => setFullscreen(f => !f)}
+            aria-pressed={fullscreen}
+            className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-pink transition-colors"
+            title={fullscreen ? 'Exit fullscreen (Esc)' : 'Expand chart'}
+          >
+            {fullscreen ? '✕ Exit' : '⛶ Expand'}
+          </button>
+          <button
             onClick={refresh}
             disabled={loading}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-cyan transition-colors disabled:opacity-50"
@@ -327,8 +362,8 @@ export default function TerminalChart({
         <div className="rounded-xl bg-wolf-surface/30 border border-wolf-border/30 p-1 relative">
           <div
             ref={containerRef}
-            style={compactOnMobile ? undefined : { height }}
-            className={`w-full min-w-0 ${compactOnMobile ? 'h-[300px] sm:h-[380px]' : ''}`}
+            style={fullscreen ? { height: 'calc(100vh - 12rem)' } : compactOnMobile ? undefined : { height }}
+            className={`w-full min-w-0 ${compactOnMobile && !fullscreen ? 'h-[300px] sm:h-[380px]' : ''}`}
           />
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center text-[10px] text-muted-foreground bg-wolf-surface/60 rounded-xl">
@@ -345,6 +380,7 @@ export default function TerminalChart({
 }
 
 function ohlcText(c: Candle, mode: 'candles' | 'area'): string {
-  if (mode === 'area') return `${c.close.toPrecision(5)}`;
-  return `O ${c.open.toPrecision(5)}  H ${c.high.toPrecision(5)}  L ${c.low.toPrecision(5)}  C ${c.close.toPrecision(5)}`;
+  const volume = `V ${formatVolume(c.volume)}`;
+  if (mode === 'area') return `${formatPrice(c.close)}  ${volume}`;
+  return `O ${formatPrice(c.open)}  H ${formatPrice(c.high)}  L ${formatPrice(c.low)}  C ${formatPrice(c.close)}  ${volume}`;
 }
