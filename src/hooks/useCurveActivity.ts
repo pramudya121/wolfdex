@@ -17,11 +17,7 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
   const activity = useSWR(
     curve && token ? activityKey(curve, token) : null,
     ([, c, t]: ActivityKey) => fetchCurveActivity(c, t),
-    {
-      refreshInterval: ACTIVITY_REFRESH_MS,
-      onSuccess: (data) => console.log('[v0] curve activity loaded', { trades: data.trades.length, holders: data.holders.length }),
-      onError: (error) => console.log('[v0] curve activity failed', error),
-    },
+    { refreshInterval: ACTIVITY_REFRESH_MS },
   );
 
   useSWR(
