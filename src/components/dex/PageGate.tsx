@@ -4,6 +4,7 @@ import { useDexContext } from '@/context/DexContext';
 import { useAggregatorOwner } from '@/hooks/useAggregator';
 import { usePageVisibility } from '@/hooks/usePageVisibility';
 import { findPageKey, isPageManagerWallet } from '@/lib/pageVisibility';
+import PageVisibilityControl from './PageVisibilityControl';
 import { WolfSpinner } from './ui/WolfSkeleton';
 
 interface PageGateProps {
@@ -27,16 +28,12 @@ export default function PageGate({ children }: PageGateProps) {
     );
   }
 
-  if (!hiddenPages.has(pageKey)) return <>{children}</>;
-
-  const canViewHidden = isOwner || isPageManagerWallet(wallet.address);
-  if (!canViewHidden) return <PageUnavailable />;
+  const canManagePages = isOwner || isPageManagerWallet(wallet.address);
+  if (hiddenPages.has(pageKey) && !canManagePages) return <PageUnavailable />;
 
   return (
     <>
-      <p className="mx-auto mb-4 max-w-5xl rounded-xl border border-wolf-gold/40 bg-wolf-gold/10 px-4 py-2 text-xs text-wolf-gold">
-        This page is hidden from visitors. Only owner and manager wallets can see it.
-      </p>
+      {canManagePages && <PageVisibilityControl pageKey={pageKey} signer={wallet.signer} />}
       {children}
     </>
   );
