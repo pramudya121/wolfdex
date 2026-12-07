@@ -33,6 +33,28 @@ export type Database = {
         }
         Relationships: []
       }
+      page_visibility: {
+        Row: {
+          is_hidden: boolean
+          page_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          is_hidden?: boolean
+          page_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          is_hidden?: boolean
+          page_key?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       domain_requests: {
         Row: {
           created_at: string

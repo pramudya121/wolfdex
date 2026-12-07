@@ -24,6 +24,10 @@ import { useCustomTokens } from '@/hooks/useCustomTokens';
 import { uploadTokenLogo, useLaunchpadRegistry } from '@/hooks/useLaunchpadRegistry';
 import { registerVerifiedToken, buildVerifyMessage } from '@/lib/adminTokens.functions';
 import { listAggregatorRouters, saveAggregatorRouter, buildRouterMessage } from '@/lib/adminRouters.functions';
+import { isPageManagerWallet } from '@/lib/pageVisibility';
+import PageVisibilityPanel from './PageVisibilityPanel';
+
+type AdminTab = 'pages' | 'routers' | 'tokens';
 
 
 interface RouterRow { address: string; label: string; whitelisted: boolean | null }
@@ -32,7 +36,9 @@ export default function AdminAggregatorView() {
   const { wallet } = useDexContext();
   const { signer, address, provider } = wallet;
   const { owner, isOwner, loading } = useAggregatorOwner(address);
-  const [tab, setTab] = useState<'routers' | 'tokens'>('routers');
+  const canManagePages = isOwner || isPageManagerWallet(address);
+  const visibleTabs: AdminTab[] = isOwner ? ['pages', 'routers', 'tokens'] : ['pages'];
+  const [tab, setTab] = useState<AdminTab>('pages');
 
   return (
     <div className="max-w-5xl mx-auto px-4 pb-20">
@@ -65,15 +71,15 @@ export default function AdminAggregatorView() {
         </div>
       ) : !address ? (
         <Locked title="Connect your wallet" body="This page is only available to the contract owner." />
-      ) : !isOwner ? (
+      ) : !canManagePages ? (
         <Locked
           title="Access restricted"
-          body="Your wallet is not the owner of the DexAggregatorRouter contract, so this console is hidden."
+          body="Only the DexAggregatorRouter owner or an authorized page manager can open this console."
         />
       ) : (
         <>
           <div className="flex gap-2 mb-5">
-            {(['routers', 'tokens'] as const).map(t => (
+            {visibleTabs.map(t => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -83,7 +89,7 @@ export default function AdminAggregatorView() {
                     : 'bg-wolf-surface border-wolf-border/30 text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {t === 'routers' ? 'DEX Routers' : 'Token Listing'}
+                {t === 'pages' ? 'Page Visibility' : t === 'routers' ? 'DEX Routers' : 'Token Listing'}
               </button>
             ))}
           </div>
@@ -96,7 +102,9 @@ export default function AdminAggregatorView() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22 }}
             >
-              {tab === 'routers' ? (
+              {tab === 'pages' ? (
+                <PageVisibilityPanel signer={signer} />
+              ) : tab === 'routers' ? (
                 <RoutersPanel signer={signer} provider={provider} />
               ) : (
                 <TokensPanel signer={signer} address={address} provider={provider} />

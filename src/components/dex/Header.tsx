@@ -7,23 +7,10 @@ import { getWalletProvider, type WalletType } from '@/hooks/useWallet';
 import { usePrimaryDomain } from '@/hooks/usePrimaryDomain';
 import { DNS_TLD } from '@/config/contracts';
 import { useAggregatorOwner } from '@/hooks/useAggregator';
+import { usePageVisibility } from '@/hooks/usePageVisibility';
+import { DEX_PAGES, isPageManagerWallet } from '@/lib/pageVisibility';
 
 import { WolfSkeleton, WolfSkeletonOrb, WolfSpinner } from './ui/WolfSkeleton';
-
-const NAV_ITEMS = [
-  { path: '/', label: 'Home' },
-  { path: '/launchpad', label: 'Launchpad' },
-  { path: '/swap', label: 'Swap' },
-  { path: '/liquidity', label: 'Liquidity' },
-  { path: '/pools', label: 'Pools' },
-  { path: '/farming', label: 'Farming' },
-  { path: '/casino', label: 'Casino' },
-  { path: '/portfolio', label: 'Portfolio' },
-  { path: '/faucet', label: 'Faucet' },
-  { path: '/ecosystem', label: 'Ecosystem' },
-  { path: '/domains', label: 'Domains' },
-  { path: '/docs', label: 'Docs' },
-] as const;
 
 const WALLETS: { type: WalletType; name: string; icon: string }[] = [
   { type: 'rabby', name: 'Rabby Wallet', icon: 'https://rabby.io/assets/images/logo-128.png' },
@@ -53,7 +40,10 @@ export default function Header({ address, balance, isConnected, isConnecting = f
   const primaryDomain = primaryLabel ? `${primaryLabel}.${DNS_TLD}` : '';
   const walletLabel = primaryDomain || shortAddr;
   const { isOwner } = useAggregatorOwner(address);
-  const navItems = isOwner ? [...NAV_ITEMS, { path: '/admin' as const, label: 'Admin' }] : NAV_ITEMS;
+  const { hiddenPages } = usePageVisibility();
+  const canManagePages = isOwner || isPageManagerWallet(address);
+  const visiblePages = DEX_PAGES.filter(page => canManagePages || !hiddenPages.has(page.path));
+  const navItems = canManagePages ? [...visiblePages, { path: '/admin' as const, label: 'Admin' }] : visiblePages;
   const installedWallets = WALLETS.filter(wallet => installedWalletTypes.includes(wallet.type));
   const popularWallets = WALLETS.filter(wallet => !installedWalletTypes.includes(wallet.type));
 
