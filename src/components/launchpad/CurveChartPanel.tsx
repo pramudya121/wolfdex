@@ -1,115 +1,224 @@
-import { useMemo, useState } from 'react';
-import { ethers } from 'ethers';
-import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
-import { buildCandles, CHART_TIMEFRAMES, type ChartTimeframe } from '@/lib/launchpad/activity';
-import type { CurveActivity, CurveDetail } from '@/lib/launchpad/chain';
-import { fmtUsd, fmtUsdCompact } from '@/lib/launchpad/format';
-import PriceChart from './PriceChart';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ethers } from "ethers";
+import { Camera, Maximize2, Minimize2 } from "lucide-react";
+import { CHAIN_CONFIG } from "@/config/contracts";
+import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
+import {
+  buildCandles,
+  changeClass,
+  changePercentSince,
+  CHART_TIMEFRAMES,
+  formatChange,
+  formatChartValue,
+  nowSeconds,
+  type ChartTimeframe,
+} from "@/lib/launchpad/activity";
+import type { CurveActivity, CurveDetail } from "@/lib/launchpad/chain";
+import { fmtUsd, fmtUsdCompact, weiToUsd } from "@/lib/launchpad/format";
+import PriceChart, { type PriceChartHandle } from "./PriceChart";
 
-type ChartMode = 'price' | 'mcap';
-
-const MODES: { value: ChartMode; label: string }[] = [
-  { value: 'price', label: 'Price' },
-  { value: 'mcap', label: 'MCap' },
-];
-const DEFAULT_TIMEFRAME = CHART_TIMEFRAMES[1];
+type ChartMode = "price" | "mcap";
+type ChartCurrency = "usd" | "native";
 
 function toggleClass(active: boolean) {
-  return `px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-    active ? 'bg-wolf-red/20 text-foreground' : 'text-muted-foreground hover:text-foreground'
-  }`;
+  return `rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${active ? "bg-wolf-red text-white" : "text-muted-foreground hover:bg-wolf-surface hover:text-foreground"}`;
 }
 
-export default function CurveChartPanel({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
-  const [mode, setMode] = useState<ChartMode>('price');
-  const [timeframe, setTimeframe] = useState<ChartTimeframe>(DEFAULT_TIMEFRAME);
+export default function CurveChartPanel({
+  detail,
+  activity,
+}: {
+  detail: CurveDetail;
+  activity: CurveActivity | undefined;
+}) {
+  const [mode, setMode] = useState<ChartMode>("price");
+  const [currency, setCurrency] = useState<ChartCurrency>("usd");
+  const [timeframe, setTimeframe] = useState<ChartTimeframe>(CHART_TIMEFRAMES[0]);
+  const [expanded, setExpanded] = useState(false);
+  const chartRef = useRef<PriceChartHandle>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const syncFullscreen = () => setExpanded(document.fullscreenElement === panelRef.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
   const usdPerNative = useNativeUsdPrice();
-  const symbol = detail.symbol ?? 'TOKEN';
+  const symbol = detail.symbol ?? "TOKEN";
   const trades = activity?.trades;
-
-  // Native trade prices are converted to USD with the LTC/USD quote. Market cap multiplies by the curve's whole-token TOTAL_SUPPLY.
-  const scale = useMemo(() => {
-    if (usdPerNative <= 0) return 0;
-    if (mode === 'price') return usdPerNative;
-    const supply = detail.curveTotalSupply ?? detail.totalSupply;
-    return supply ? usdPerNative * Number(ethers.utils.formatUnits(supply, detail.decimals)) : 0;
-  }, [mode, usdPerNative, detail.curveTotalSupply, detail.totalSupply, detail.decimals]);
-
+  const unit = currency === "usd" ? "USD" : CHAIN_CONFIG.symbol;
+  const unitScale = currency === "usd" ? usdPerNative : 1;
+  const supply = detail.curveTotalSupply ?? detail.totalSupply;
+  const supplyValue = supply ? Number(ethers.utils.formatUnits(supply, detail.decimals)) : 0;
+  const scale = mode === "price" ? unitScale : unitScale * supplyValue;
   const candles = useMemo(
     () => (scale > 0 ? buildCandles(trades ?? [], timeframe.seconds, scale) : []),
     [trades, timeframe.seconds, scale],
   );
+  const volumes = useMemo(() => {
+    const buckets = new Map<number, { time: number; value: number; color: string }>();
+    for (const trade of trades ?? []) {
+      if (!trade.timestamp) continue;
+      const time = Math.floor(trade.timestamp / timeframe.seconds) * timeframe.seconds;
+      const value = Number(ethers.utils.formatEther(trade.ethWei)) * unitScale;
+      const previous = buckets.get(time);
+      buckets.set(time, {
+        time,
+        value: (previous?.value ?? 0) + value,
+        color: trade.side === "buy" ? "rgba(52, 211, 153, 0.45)" : "rgba(244, 63, 94, 0.45)",
+      });
+    }
+    return [...buckets.values()].sort((a, b) => a.time - b.time);
+  }, [trades, timeframe.seconds, unitScale]);
+  const formatValue = (value: number) =>
+    currency === "usd"
+      ? mode === "mcap"
+        ? fmtUsdCompact(value)
+        : fmtUsd(value)
+      : `${formatChartValue(value)} ${CHAIN_CONFIG.symbol}`;
+  const currentNative = detail.priceWei ? Number(ethers.utils.formatEther(detail.priceWei)) : null;
+  const current = currentNative !== null && scale > 0 ? currentNative * scale : null;
+  const change = activity
+    ? changePercentSince(activity.trades, detail.priceWei, nowSeconds() - 86_400)
+    : null;
+  const marketCap = weiToUsd(detail.virtualMarketCapWei, usdPerNative);
 
-  const latest = candles[candles.length - 1];
-  const formatLatest = mode === 'mcap' ? fmtUsdCompact : fmtUsd;
-  const chartLabel = `${symbol} ${mode === 'mcap' ? 'market cap' : 'price'} in USD, ${timeframe.label} candles`;
-  const resetKey = `${mode}:${timeframe.label}`;
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement === panelRef.current) await document.exitFullscreen();
+      else if (panelRef.current) await panelRef.current.requestFullscreen();
+    } catch {
+      // Fullscreen can be blocked by the browser or embedding page.
+    }
+  };
 
   return (
-    <section aria-label="Price chart" className="wolf-card rounded-2xl p-4 min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-              {mode === 'mcap' ? 'Market cap' : 'Last price'} · USD
-            </p>
-            {activity && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" aria-hidden="true" />
-                Live
-              </span>
-            )}
-          </div>
-          <p className="text-xl font-bold font-mono mt-0.5">
-            {latest ? formatLatest(latest.close) : activity ? '—' : 'Loading…'}
-          </p>
-        </div>
-        <div role="group" aria-label="Chart value" className="inline-flex rounded-lg bg-wolf-surface p-1">
-          {MODES.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={mode === option.value}
-              onClick={() => setMode(option.value)}
-              className={toggleClass(mode === option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+    <section
+      ref={panelRef}
+      aria-label="Price chart"
+      className="wolf-card flex min-w-0 flex-col overflow-hidden rounded-2xl bg-background fullscreen:h-screen fullscreen:rounded-none"
+    >
+      <div className="flex flex-wrap items-center gap-2 border-b border-wolf-border/40 px-4 py-3 text-xs">
+        <span className="font-semibold uppercase text-muted-foreground">MCAP</span>
+        <span className="font-mono font-bold">{fmtUsdCompact(marketCap)}</span>
+        <span className={`font-semibold ${changeClass(change)}`}>{formatChange(change)}</span>
+        <span className="ml-auto text-muted-foreground">24h · Virtual curve</span>
       </div>
-
-      <div role="group" aria-label="Candle interval" className="flex flex-wrap gap-1 mt-3">
-        {CHART_TIMEFRAMES.map((option) => (
-          <button
-            key={option.label}
-            type="button"
-            aria-pressed={timeframe.label === option.label}
-            onClick={() => setTimeframe(option)}
-            className={toggleClass(timeframe.label === option.label)}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-wolf-border/40 px-4 py-3">
+        <div className="flex items-baseline gap-2">
+          <span className="font-mono text-sm font-bold text-emerald-400">
+            {current !== null ? formatValue(current) : "—"}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {unit} / {mode === "price" ? symbol : "market cap"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Chart value"
+            className="flex rounded-lg bg-wolf-surface/70 p-0.5"
           >
-            {option.label}
+            {(["price", "mcap"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={mode === option}
+                onClick={() => setMode(option)}
+                className={toggleClass(mode === option)}
+              >
+                {option === "price" ? "Price" : "MCap"}
+              </button>
+            ))}
+          </div>
+          <div
+            role="group"
+            aria-label="Chart currency"
+            className="flex rounded-lg bg-wolf-surface/70 p-0.5"
+          >
+            {(["usd", "native"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={currency === option}
+                onClick={() => setCurrency(option)}
+                className={toggleClass(currency === option)}
+              >
+                {option === "usd" ? "USD" : CHAIN_CONFIG.symbol}
+              </button>
+            ))}
+          </div>
+          <div
+            role="group"
+            aria-label="Candle interval"
+            className="flex flex-wrap items-center gap-0.5"
+          >
+            {CHART_TIMEFRAMES.map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                aria-pressed={timeframe.label === option.label}
+                onClick={() => setTimeframe(option)}
+                className={toggleClass(timeframe.label === option.label)}
+              >
+                {option.label.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="Download chart image"
+            title="Download chart image"
+            onClick={() => chartRef.current?.download()}
+            className="rounded-md p-2 text-muted-foreground hover:bg-wolf-surface hover:text-foreground"
+          >
+            <Camera className="h-4 w-4" />
           </button>
-        ))}
+          <button
+            type="button"
+            aria-label={expanded ? "Exit fullscreen chart" : "Fullscreen chart"}
+            title={expanded ? "Exit fullscreen" : "Fullscreen"}
+            onClick={() => void toggleFullscreen()}
+            className="rounded-md p-2 text-muted-foreground hover:bg-wolf-surface hover:text-foreground"
+          >
+            {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+        </div>
       </div>
-
-      <div className="relative mt-3 h-[340px]">
+      <div className={`relative min-h-[300px] flex-1 ${expanded ? "h-auto" : "h-[340px]"}`}>
         <PriceChart
+          ref={chartRef}
           candles={candles}
-          label={chartLabel}
-          resetKey={resetKey}
-          formatValue={mode === 'mcap' ? fmtUsdCompact : (value) => fmtUsd(value)}
+          volumes={volumes}
+          label={`${symbol} ${mode} in ${unit}, ${timeframe.label} candles`}
+          resetKey={`${mode}:${currency}:${timeframe.label}`}
+          formatValue={formatValue}
         />
-        {activity && usdPerNative <= 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-            USD price unavailable right now
+        {activity && currency === "usd" && usdPerNative <= 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+            USD price unavailable right now. Select {CHAIN_CONFIG.symbol} to view native prices.
           </div>
         )}
-        {activity && usdPerNative > 0 && candles.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-            No trades in the last 24 hours
+        {activity &&
+          (currency === "native" || usdPerNative > 0) &&
+          mode === "mcap" &&
+          !supplyValue && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+              Token supply is unavailable.
+            </div>
+          )}
+        {activity && scale > 0 && candles.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
+            No trades in the available activity window
           </div>
         )}
+      </div>
+      <div className="flex flex-wrap justify-between gap-2 border-t border-wolf-border/40 px-4 py-2 text-xs text-muted-foreground">
+        <span>Volume in {unit} · On-chain trades</span>
+        <span>
+          {activity
+            ? `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
+            : "Loading activity…"}
+        </span>
       </div>
     </section>
   );
