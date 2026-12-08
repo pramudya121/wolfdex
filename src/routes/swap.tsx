@@ -73,6 +73,8 @@ function SwapPage() {
   const getPairInfo = dex.getPairInfo;
   const [chartPair, setChartPair] = useState<string | null>(null);
   const [chartSymbols, setChartSymbols] = useState<{ base: string; quote: string } | null>(null);
+  const [chartSpotPrice, setChartSpotPrice] = useState<number | null>(null);
+  const [chartInvert, setChartInvert] = useState(false);
   const [chartLoading, setChartLoading] = useState(true);
   const [chartUnavailable, setChartUnavailable] = useState(false);
   const [chartRetry, setChartRetry] = useState(0);
@@ -83,10 +85,12 @@ function SwapPage() {
     setChartUnavailable(false);
     setChartPair(null);
     setChartSymbols(null);
+    setChartSpotPrice(null);
     const timeoutId = window.setTimeout(() => {
       if (!active) return;
       setChartPair(null);
       setChartSymbols(null);
+      setChartSpotPrice(null);
       setChartLoading(false);
       setChartUnavailable(true);
     }, 15_000);
@@ -96,6 +100,7 @@ function SwapPage() {
       window.clearTimeout(timeoutId);
       setChartPair(null);
       setChartSymbols(null);
+      setChartSpotPrice(null);
       setChartLoading(false);
       return;
     }
@@ -106,6 +111,7 @@ function SwapPage() {
           window.clearTimeout(timeoutId);
           setChartPair(null);
           setChartSymbols(null);
+          setChartSpotPrice(null);
           setChartLoading(false);
           return;
         }
@@ -115,14 +121,22 @@ function SwapPage() {
           window.clearTimeout(timeoutId);
           setChartPair(null);
           setChartSymbols(null);
+          setChartSpotPrice(null);
           setChartLoading(false);
           return;
         }
         window.clearTimeout(timeoutId);
         const toIsToken0 = pairInfo.token0.toLowerCase() === toAddress.toLowerCase();
+        const token0 = toIsToken0 ? chartTokens.to : chartTokens.from;
+        const token1 = toIsToken0 ? chartTokens.from : chartTokens.to;
+        const reserve0 = Number(pairInfo.reserve0) * 10 ** (18 - token0.decimals);
+        const reserve1 = Number(pairInfo.reserve1) * 10 ** (18 - token1.decimals);
+        const spotPrice = reserve0 > 0 && reserve1 > 0 ? reserve1 / reserve0 : null;
+        setChartSpotPrice(spotPrice !== null && Number.isFinite(spotPrice) ? spotPrice : null);
+        setChartInvert(!toIsToken0);
         setChartSymbols({
-          base: toIsToken0 ? chartTokens.to.symbol : chartTokens.from.symbol,
-          quote: toIsToken0 ? chartTokens.from.symbol : chartTokens.to.symbol,
+          base: token0.symbol,
+          quote: token1.symbol,
         });
         setChartPair(pair);
         setChartLoading(false);
@@ -132,6 +146,7 @@ function SwapPage() {
           window.clearTimeout(timeoutId);
           setChartPair(null);
           setChartSymbols(null);
+          setChartSpotPrice(null);
           setChartLoading(false);
           setChartUnavailable(true);
         }
@@ -304,6 +319,8 @@ function SwapPage() {
                 pairAddress={chartPair}
                 baseSymbol={chartSymbols?.base}
                 quoteSymbol={chartSymbols?.quote}
+                spotPrice={chartSpotPrice}
+                defaultInvert={chartInvert}
                 height={500}
                 compactOnMobile
               />

@@ -52,6 +52,8 @@ export default function TerminalChart({
   pairAddress,
   baseSymbol,
   quoteSymbol,
+  spotPrice = null,
+  defaultInvert = false,
   height = 380,
   compactOnMobile = false,
   defaultInterval = 3600,
@@ -59,13 +61,15 @@ export default function TerminalChart({
   pairAddress: string;
   baseSymbol?: string;
   quoteSymbol?: string;
+  spotPrice?: number | null;
+  defaultInvert?: boolean;
   height?: number;
   compactOnMobile?: boolean;
   defaultInterval?: number;
 }) {
   const [interval, setInterval] = useState(defaultInterval);
   const [range, setRange] = useState(86_400);
-  const [invert, setInvert] = useState(false);
+  const [invert, setInvert] = useState(defaultInvert);
   const [mode, setMode] = useState<"candles" | "area">("candles");
   const [fullscreen, setFullscreen] = useState(false);
 
@@ -77,6 +81,10 @@ export default function TerminalChart({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [fullscreen]);
+
+  useEffect(() => {
+    setInvert(defaultInvert);
+  }, [defaultInvert]);
   const {
     candles: allCandles,
     loading,
@@ -100,6 +108,8 @@ export default function TerminalChart({
 
   const base = invert ? quoteSymbol : baseSymbol;
   const quote = invert ? baseSymbol : quoteSymbol;
+  const currentSpotPrice = spotPrice && spotPrice > 0 ? (invert ? 1 / spotPrice : spotPrice) : null;
+  const displayedPrice = lastPrice > 0 ? lastPrice : currentSpotPrice;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -268,7 +278,6 @@ export default function TerminalChart({
     chart.timeScale().fitContent();
     const legend = legendRef.current;
     if (legend) legend.textContent = ohlcText(last, mode);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candles, ready, mode]);
 
   const setParamInterval = (v: number) => {
@@ -280,13 +289,16 @@ export default function TerminalChart({
     <div className={fullscreen ? "fixed inset-0 z-50 overflow-auto bg-background p-4" : "w-full"}>
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-        <div>
-          <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-            {base ?? "BASE"} / {quote ?? "QUOTE"}
+        <div aria-label="Current token price">
+          <div className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Token price · {lastPrice > 0 ? "last trade" : "pool spot"}
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-xl font-bold font-mono text-wolf-gold">
-              {lastPrice > 0 ? formatPrice(lastPrice) : "—"}
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-2xl font-bold font-mono text-wolf-gold">
+              {displayedPrice !== null ? formatPrice(displayedPrice) : "—"}
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {quote ?? "QUOTE"} per {base ?? "BASE"}
             </span>
             {candles.length > 1 && (
               <span
@@ -303,6 +315,8 @@ export default function TerminalChart({
             {RANGES.map((opt) => (
               <button
                 key={opt.label}
+                type="button"
+                aria-pressed={range === opt.seconds}
                 onClick={() => setRange(opt.seconds)}
                 className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
                   range === opt.seconds
@@ -318,6 +332,8 @@ export default function TerminalChart({
             {INTERVALS.map((opt) => (
               <button
                 key={opt.value}
+                type="button"
+                aria-pressed={interval === opt.value}
                 onClick={() => setParamInterval(opt.value)}
                 className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
                   interval === opt.value
@@ -330,15 +346,20 @@ export default function TerminalChart({
             ))}
           </div>
           <button
+            type="button"
             onClick={() => setMode((m) => (m === "candles" ? "area" : "candles"))}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-gold transition-colors"
+            aria-pressed={mode === "candles"}
             title="Toggle chart type"
           >
-            {mode === "candles" ? "🕯 Candles" : "📈 Area"}
+            {mode === "candles" ? "Candles" : "Area"}
           </button>
           <button
+            type="button"
             onClick={() => setInvert((v) => !v)}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-pink transition-colors"
+            aria-label="Invert price orientation"
+            aria-pressed={invert}
             title="Invert price"
           >
             ⇅
@@ -360,11 +381,13 @@ export default function TerminalChart({
             {fullscreen ? "✕ Exit" : "⛶ Expand"}
           </button>
           <button
+            type="button"
             onClick={refresh}
             disabled={loading}
+            aria-label="Refresh price history"
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-cyan transition-colors disabled:opacity-50"
           >
-            {loading ? "⏳" : "🔄"}
+            {loading ? "Loading" : "Refresh"}
           </button>
         </div>
       </div>
