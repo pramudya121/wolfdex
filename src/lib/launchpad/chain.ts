@@ -604,16 +604,44 @@ async function getLogsInChunks(
 }
 
 const tradeKey = (trade: CurveTrade) => `${trade.txHash}:${trade.logIndex}`;
+const blockTimestampCache = new Map<number, Promise<number | null>>();
+const MAX_CACHED_BLOCK_TIMESTAMPS = 10_000;
+
+async function getBlockTimestamp(
+  provider: ethers.providers.Provider,
+  blockNumber: number,
+): Promise<number | null> {
+  const cached = blockTimestampCache.get(blockNumber);
+  if (cached) return cached;
+
+  const pending = provider
+    .getBlock(blockNumber)
+    .then((block) => block.timestamp)
+    .catch(() => null);
+  blockTimestampCache.set(blockNumber, pending);
+  if (blockTimestampCache.size > MAX_CACHED_BLOCK_TIMESTAMPS) {
+    const oldest = blockTimestampCache.keys().next().value;
+    if (oldest !== undefined) blockTimestampCache.delete(oldest);
+  }
+  const timestamp = await pending;
+  if (timestamp === null && blockTimestampCache.get(blockNumber) === pending) {
+    blockTimestampCache.delete(blockNumber);
+  }
+  return timestamp;
+}
 
 async function parseTradeLogs(
   provider: ethers.providers.Provider,
   logs: ethers.providers.Log[],
 ): Promise<CurveTrade[]> {
-  const blocks = await Promise.all(
-    [...new Set(logs.map((log) => log.blockNumber))].map((number) => provider.getBlock(number)),
+  const blockNumbers = [...new Set(logs.map((log) => log.blockNumber))];
+  const timestamps = await Promise.all(
+    blockNumbers.map(
+      async (number) => [number, await getBlockTimestamp(provider, number)] as const,
+    ),
   );
   const timestampByBlock = new Map<number, number>(
-    blocks.map((block): [number, number] => [block.number, block.timestamp]),
+    timestamps.filter((entry): entry is readonly [number, number] => entry[1] !== null),
   );
 
   return logs.map((log): CurveTrade => {
@@ -652,8 +680,6 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     (log) => log.address.toLowerCase() === token.toLowerCase(),
   );
 
-  const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
-
   const recentRecipients = [
     ...new Set(
       transferLogs.map((log) => (tokenEvents.parseLog(log).args.to as string).toLowerCase()),
@@ -670,26 +696,32 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
         (address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>,
       ),
     ]);
-  let holderBlock: number | null = await provider.getBlockNumber();
-  let amounts: BigNumber[];
-  try {
-    amounts = await readBalances(holderBlock);
-  } catch {
-    // Public RPC nodes may prune historical state while a large holder sample is being read.
-    holderBlock = null;
-    amounts = await readBalances("latest");
-  }
-  const [holderSupply, ...balances] = amounts;
-  const holders = recipients
-    .map((address, index) => ({ address, balance: balances[index] }))
-    .filter((holder) => holder.balance.gt(0))
-    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
+  const [trades, holderData] = await Promise.all([
+    parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS)),
+    (async () => {
+      let holderBlock: number | null = range.latest;
+      let amounts: BigNumber[];
+      try {
+        amounts = await readBalances(holderBlock);
+      } catch {
+        // Public RPC nodes may prune historical state while a large holder sample is being read.
+        holderBlock = null;
+        amounts = await readBalances("latest");
+      }
+      const [holderSupply, ...balances] = amounts;
+      const holders = recipients
+        .map((address, index) => ({ address, balance: balances[index] }))
+        .filter((holder) => holder.balance.gt(0))
+        .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
+      return { holderBlock, holderSupply, holders };
+    })(),
+  ]);
 
   return {
     trades,
-    holders,
-    holderSupply,
-    holderBlock,
+    holders: holderData.holders,
+    holderSupply: holderData.holderSupply,
+    holderBlock: holderData.holderBlock,
     windowSeconds: ACTIVITY_WINDOW_SECONDS,
     headBlock: range.latest,
   };
