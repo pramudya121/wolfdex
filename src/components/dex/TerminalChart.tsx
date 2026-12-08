@@ -64,7 +64,7 @@ export default function TerminalChart({
   defaultInterval?: number;
 }) {
   const [interval, setInterval] = useState(defaultInterval);
-  const [range, setRange] = useState(0);
+  const [range, setRange] = useState(86_400);
   const [invert, setInvert] = useState(false);
   const [mode, setMode] = useState<"candles" | "area">("candles");
   const [fullscreen, setFullscreen] = useState(false);
@@ -138,6 +138,8 @@ export default function TerminalChart({
         rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.26 } },
         timeScale: {
           borderVisible: false,
+          barSpacing: 10,
+          minBarSpacing: 4,
           timeVisible: interval < 86400,
           secondsVisible: false,
         },
@@ -391,7 +393,7 @@ export default function TerminalChart({
                   ? undefined
                   : { height }
             }
-            className={`w-full min-w-0 ${compactOnMobile && !fullscreen ? "h-[300px] sm:h-[380px]" : ""}`}
+            className={`w-full min-w-0 ${compactOnMobile && !fullscreen ? "h-[300px] sm:h-[420px] lg:h-[500px]" : ""}`}
           />
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center text-[10px] text-muted-foreground bg-wolf-surface/60 rounded-xl">

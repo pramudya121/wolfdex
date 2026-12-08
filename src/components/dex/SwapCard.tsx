@@ -432,7 +432,7 @@ export default function SwapCard({
 
   return (
     <>
-      <div className="moving-border-wrap w-full wolf-glow">
+      <div className="moving-border-wrap ml-auto w-full max-w-[420px] wolf-glow">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
