@@ -119,14 +119,7 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
         }
       }
       try {
-        await registerToken({
-          address: token,
-          name: displayName,
-          symbol: displaySymbol,
-          decimals: meta?.decimals ?? 18,
-          logo_url: logoUrl,
-          creator: wallet.address,
-        });
+        await registerToken(transactionHash, logoUrl);
       } catch {
         toast.warning(
           "Token created, but registry update failed. The on-chain token remains available.",

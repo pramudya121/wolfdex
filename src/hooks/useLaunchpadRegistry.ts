@@ -34,20 +34,23 @@ export async function uploadTokenLogo(
   return uploadLogoWithWallet(file, signer, "token-logo-upload", tokenAddress);
 }
 
-export async function registerToken(
-  t: Omit<RegistryToken, "creator"> & { creator?: string | null },
-) {
-  const row = {
-    address: t.address,
-    name: t.name,
-    symbol: t.symbol,
-    decimals: t.decimals,
-    logo_url: t.logo_url ?? null,
-    creator: t.creator ?? null,
+export async function registerToken(transactionHash: string, logoUrl: string | null) {
+  const response = await fetch("/api/public/launchpad-token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transactionHash, logoUrl }),
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    token?: RegistryToken;
   };
-  const { error } = await supabase.from("launchpad_tokens").upsert(row, { onConflict: "address" });
-  if (error) throw error;
-  memCache.set(row.address.toLowerCase(), row as RegistryToken);
+  if (!response.ok || !result.token) {
+    throw new Error(result.error || "Token registry update failed.");
+  }
+
+  const key = result.token.address.toLowerCase();
+  const previous = memCache.get(key);
+  memCache.set(key, { ...result.token, verified: previous?.verified ?? result.token.verified });
   notify();
 }
 
