@@ -523,6 +523,8 @@ export interface CurveActivity {
   windowSeconds: number;
   /** Latest block covered by the trades; live sync resumes from the next block. */
   headBlock: number;
+  /** True when the activity window contained more events than the client loads. */
+  tradesTruncated: boolean;
 }
 
 const sortLogs = (logs: ethers.providers.Log[]) =>
@@ -719,6 +721,7 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
 
   return {
     trades,
+    tradesTruncated: tradeLogs.length > MAX_ACTIVITY_LOGS,
     holders: holderData.holders,
     holderSupply: holderData.holderSupply,
     holderBlock: holderData.holderBlock,

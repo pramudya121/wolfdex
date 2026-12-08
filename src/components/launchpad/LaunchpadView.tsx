@@ -71,12 +71,16 @@ export default function LaunchpadView() {
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [watchlist, setWatchlist] = useState<ReadonlySet<string>>(() => new Set());
 
-  const launches = useMemo(() => (tokens ?? []).map((token) => ({
-    ...token,
-    ...(tradeWindows?.[token.token.toLowerCase()] ?? {}),
-  })), [tokens, tradeWindows]);
+  const launches = useMemo(
+    () =>
+      (tokens ?? []).map((token) => ({
+        ...token,
+        ...(tradeWindows?.[token.token.toLowerCase()] ?? {}),
+      })),
+    [tokens, tradeWindows],
+  );
   const logoByAddress = useMemo(
-    () => new Map(registryTokens.map((r) => [r.address.toLowerCase(), r.logo_url ?? ''])),
+    () => new Map(registryTokens.map((r) => [r.address.toLowerCase(), r.logo_url ?? ""])),
     [registryTokens],
   );
   const sortedForRank = useMemo(() => sortLaunches(launches, "marketCap"), [launches]);
@@ -151,8 +155,21 @@ export default function LaunchpadView() {
       </header>
 
       <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Launches" value={factory?.allTokensLength != null ? String(factory.allTokensLength) : tokens ? String(launches.length) : "—"} />
-        <Stat label="Graduated" value={tokens ? String(graduatedCount) : "—"} hint="Among the latest launches" />
+        <Stat
+          label="Launches"
+          value={
+            factory?.allTokensLength != null
+              ? String(factory.allTokensLength)
+              : tokens
+                ? String(launches.length)
+                : "—"
+          }
+        />
+        <Stat
+          label="Graduated"
+          value={tokens ? String(graduatedCount) : "—"}
+          hint="Among the latest launches"
+        />
         <Stat
           label="Your launches"
           value={myLaunchCount === null ? "Connect wallet" : tokens ? String(myLaunchCount) : "—"}
@@ -168,7 +185,10 @@ export default function LaunchpadView() {
             </h2>
             <p className="text-xs text-muted-foreground">
               {visible.length} of {launches.length} launches ·{" "}
-              {filter === "trending" ? "ranked by 24h change" : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`} · latest 30
+              {filter === "trending"
+                ? "ranked by 24h change"
+                : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`}{" "}
+              · latest 30
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -179,13 +199,15 @@ export default function LaunchpadView() {
               <Plus className="size-4" aria-hidden="true" />
               Launch token
             </Link>
-            {isAdmin && <Link
-              to="/launchpad/controls"
-              className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
-            >
-              <Settings2 className="size-4" aria-hidden="true" />
-              Controls
-            </Link>}
+            {isAdmin && (
+              <Link
+                to="/launchpad/controls"
+                className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
+              >
+                <Settings2 className="size-4" aria-hidden="true" />
+                Controls
+              </Link>
+            )}
           </div>
         </div>
 
@@ -292,7 +314,7 @@ export default function LaunchpadView() {
         )}
 
         {isLoading && !tokens && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
             {Array.from({ length: 12 }, (_, index) => (
               <Skeleton key={index} className="aspect-[3/4]" />
             ))}
@@ -304,7 +326,9 @@ export default function LaunchpadView() {
             {launches.length === 0
               ? "No bonding-curve tokens yet. Launch the first one."
               : filter === "trending" && trendingCount === 0
-                ? loadingTradeWindows ? "Loading 24-hour activity…" : "No 24-hour price movement is available. Network activity data may be unavailable."
+                ? loadingTradeWindows
+                  ? "Loading 24-hour activity…"
+                  : "No 24-hour price movement is available. Network activity data may be unavailable."
                 : "No launches match these filters."}
           </Notice>
         )}
@@ -320,7 +344,7 @@ export default function LaunchpadView() {
               nativeUsd={nativeUsd}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {shown.map((token) => (
                 <LaunchTokenCard
                   key={token.token}
