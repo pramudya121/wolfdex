@@ -666,6 +666,54 @@ async function parseTradeLogs(
   });
 }
 
+/** Builds a bounded holder snapshot from recent transfer participants plus known holders. */
+async function fetchHolderSnapshot(
+  token: string,
+  curve: string,
+  transferLogs: ethers.providers.Log[],
+  latestBlock: number,
+  knownAddresses: string[] = [],
+) {
+  const curveAddress = curve.toLowerCase();
+  const recentParticipants = transferLogs.flatMap((log) => {
+    try {
+      const parsed = tokenEvents.parseLog(log);
+      return [parsed.args.from as string, parsed.args.to as string];
+    } catch {
+      return [];
+    }
+  });
+  const candidates = [...knownAddresses, ...recentParticipants]
+    .map((address) => address.toLowerCase())
+    .filter((address) => !isZeroAddress(address) && address !== curveAddress);
+  const uniqueAddresses = [...new Set(candidates)].slice(-MAX_HOLDER_CANDIDATES);
+  const recipients = [...uniqueAddresses, curveAddress];
+  const tokenContract = tokenAt(token);
+  const readBalances = (blockTag: number | "latest") =>
+    Promise.all([
+      tokenContract.totalSupply({ blockTag }) as Promise<BigNumber>,
+      ...recipients.map(
+        (address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>,
+      ),
+    ]);
+
+  let holderBlock: number | null = latestBlock;
+  let amounts: BigNumber[];
+  try {
+    amounts = await readBalances(latestBlock);
+  } catch {
+    // Public RPC nodes may prune historical state while a holder snapshot is being read.
+    holderBlock = null;
+    amounts = await readBalances("latest");
+  }
+  const [holderSupply, ...balances] = amounts;
+  const holders = recipients
+    .map((address, index) => ({ address, balance: balances[index] }))
+    .filter((holder) => holder.balance.gt(0))
+    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
+  return { holderBlock, holderSupply, holders };
+}
+
 /** Reads Bought and Sold events and recent token transfers for the activity window. */
 export async function fetchCurveActivity(curve: string, token: string): Promise<CurveActivity> {
   const provider = getReadProvider();
@@ -681,43 +729,8 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
   const transferLogs = activityLogs.filter(
     (log) => log.address.toLowerCase() === token.toLowerCase(),
   );
-
-  const recentRecipients = [
-    ...new Set(
-      transferLogs.map((log) => (tokenEvents.parseLog(log).args.to as string).toLowerCase()),
-    ),
-  ]
-    .filter((address) => !isZeroAddress(address) && address !== curve.toLowerCase())
-    .slice(-MAX_HOLDER_CANDIDATES);
-  const recipients = [...recentRecipients, curve.toLowerCase()];
-  const tokenContract = tokenAt(token);
-  const readBalances = (blockTag: number | "latest") =>
-    Promise.all([
-      tokenContract.totalSupply({ blockTag }) as Promise<BigNumber>,
-      ...recipients.map(
-        (address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>,
-      ),
-    ]);
-  const [trades, holderData] = await Promise.all([
-    parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS)),
-    (async () => {
-      let holderBlock: number | null = range.latest;
-      let amounts: BigNumber[];
-      try {
-        amounts = await readBalances(holderBlock);
-      } catch {
-        // Public RPC nodes may prune historical state while a large holder sample is being read.
-        holderBlock = null;
-        amounts = await readBalances("latest");
-      }
-      const [holderSupply, ...balances] = amounts;
-      const holders = recipients
-        .map((address, index) => ({ address, balance: balances[index] }))
-        .filter((holder) => holder.balance.gt(0))
-        .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
-      return { holderBlock, holderSupply, holders };
-    })(),
-  ]);
+  const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
+  const holderData = await fetchHolderSnapshot(token, curve, transferLogs, range.latest);
 
   return {
     trades,
@@ -732,7 +745,7 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
 
 const MAX_LIVE_TRADES = 1_000;
 
-/** Appends Bought and Sold logs confirmed after the cached head block, keeping only the newest trades. */
+/** Appends confirmed curve trades and refreshes recent holder balances from new token transfers. */
 export async function syncCurveTrades(
   current: CurveActivity,
   curve: string,
@@ -742,13 +755,21 @@ export async function syncCurveTrades(
   const latest = await provider.getBlockNumber();
   if (latest <= current.headBlock) return current;
 
-  const logs = await getLogsInChunks(
-    provider,
-    { address: curve, topics: [TRADE_TOPICS] },
-    current.headBlock + 1,
-    latest,
-  );
-  const fresh = await parseTradeLogs(provider, sortLogs(logs));
+  const [tradeLogs, transferLogs] = await Promise.all([
+    getLogsInChunks(
+      provider,
+      { address: curve, topics: [TRADE_TOPICS] },
+      current.headBlock + 1,
+      latest,
+    ),
+    getLogsInChunks(
+      provider,
+      { address: token, topics: [TRANSFER_TOPIC] },
+      current.headBlock + 1,
+      latest,
+    ),
+  ]);
+  const fresh = await parseTradeLogs(provider, sortLogs(tradeLogs));
   if (typeof window !== "undefined" && fresh.length > 0) {
     const transactionHashes = [...new Set(fresh.slice(-20).map((trade) => trade.txHash))];
     void Promise.all(
@@ -765,7 +786,21 @@ export async function syncCurveTrades(
   const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(
     -MAX_LIVE_TRADES,
   );
-  return { ...current, trades, headBlock: latest };
+  const hasNewActivity = tradeLogs.length > 0 || transferLogs.length > 0;
+  const holderData = hasNewActivity
+    ? await fetchHolderSnapshot(token, curve, transferLogs, latest, [
+        ...current.holders.map((holder) => holder.address),
+        ...fresh.map((trade) => trade.account),
+      ])
+    : current;
+  return {
+    ...current,
+    trades,
+    holders: holderData.holders,
+    holderSupply: holderData.holderSupply,
+    holderBlock: holderData.holderBlock,
+    headBlock: latest,
+  };
 }
 
 export async function fetchCurveUserState(curve: string, user: string) {
