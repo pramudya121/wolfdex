@@ -5,35 +5,30 @@
  * SSR-safe: the library is dynamically imported inside useEffect, so the
  * module is never evaluated on the server.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  IChartApi,
-  ISeriesApi,
-  IPriceLine,
-  UTCTimestamp,
-} from 'lightweight-charts';
-import { usePairOHLC, type Candle } from '@/hooks/usePairOHLC';
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { IChartApi, ISeriesApi, IPriceLine, UTCTimestamp } from "lightweight-charts";
+import { usePairOHLC, type Candle } from "@/hooks/usePairOHLC";
 
 const INTERVALS: { label: string; value: number }[] = [
-  { label: '5m', value: 300 },
-  { label: '15m', value: 900 },
-  { label: '1h', value: 3600 },
-  { label: '4h', value: 14400 },
-  { label: '1d', value: 86400 },
+  { label: "5m", value: 300 },
+  { label: "15m", value: 900 },
+  { label: "1h", value: 3600 },
+  { label: "4h", value: 14400 },
+  { label: "1d", value: 86400 },
 ];
 
 const RANGES: { label: string; seconds: number }[] = [
-  { label: '1H', seconds: 3_600 },
-  { label: '4H', seconds: 14_400 },
-  { label: '1D', seconds: 86_400 },
-  { label: '7D', seconds: 604_800 },
-  { label: '30D', seconds: 2_592_000 },
-  { label: 'All', seconds: 0 },
+  { label: "1H", seconds: 3_600 },
+  { label: "4H", seconds: 14_400 },
+  { label: "1D", seconds: 86_400 },
+  { label: "7D", seconds: 604_800 },
+  { label: "30D", seconds: 2_592_000 },
+  { label: "All", seconds: 0 },
 ];
 
-const UP = '#22c07a';
-const DOWN = '#e5484d';
-const GOLD = '#e8c15a';
+const UP = "#22c07a";
+const DOWN = "#e5484d";
+const GOLD = "#e8c15a";
 
 /** Sensible precision for the price axis (handles sub-cent memecoins). */
 function pricePrecision(p: number): number {
@@ -71,23 +66,28 @@ export default function TerminalChart({
   const [interval, setInterval] = useState(defaultInterval);
   const [range, setRange] = useState(0);
   const [invert, setInvert] = useState(false);
-  const [mode, setMode] = useState<'candles' | 'area'>('candles');
+  const [mode, setMode] = useState<"candles" | "area">("candles");
   const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     if (!fullscreen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFullscreen(false);
+      if (event.key === "Escape") setFullscreen(false);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [fullscreen]);
-  const { candles: allCandles, loading, error, refresh } = usePairOHLC(pairAddress, { interval, invert });
+  const {
+    candles: allCandles,
+    loading,
+    error,
+    refresh,
+  } = usePairOHLC(pairAddress, { interval, invert });
 
   const candles = useMemo(() => {
     if (range === 0 || allCandles.length === 0) return allCandles;
     const cutoff = allCandles[allCandles.length - 1].t - range;
-    const win = allCandles.filter(c => c.t >= cutoff);
+    const win = allCandles.filter((c) => c.t >= cutoff);
     return win.length > 0 ? win : allCandles;
   }, [allCandles, range]);
 
@@ -103,8 +103,8 @@ export default function TerminalChart({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
-  const priceRef = useRef<ISeriesApi<'Candlestick'> | ISeriesApi<'Area'> | null>(null);
-  const volRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const priceRef = useRef<ISeriesApi<"Candlestick"> | ISeriesApi<"Area"> | null>(null);
+  const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const priceLineRef = useRef<IPriceLine | null>(null);
   const legendRef = useRef<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -119,21 +119,21 @@ export default function TerminalChart({
     if (!hasData) return;
 
     (async () => {
-      const LC = await import('lightweight-charts');
+      const LC = await import("lightweight-charts");
       const el = containerRef.current;
       if (disposed || !el) return;
 
       chart = LC.createChart(el, {
         autoSize: true,
         layout: {
-          background: { color: 'transparent' },
-          textColor: '#a49fb8',
+          background: { color: "transparent" },
+          textColor: "#a49fb8",
           fontSize: 10,
           attributionLogo: false,
         },
         grid: {
-          vertLines: { color: 'rgba(148,140,180,0.16)' },
-          horzLines: { color: 'rgba(148,140,180,0.16)' },
+          vertLines: { color: "rgba(148,140,180,0.16)" },
+          horzLines: { color: "rgba(148,140,180,0.16)" },
         },
         rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.1, bottom: 0.26 } },
         timeScale: {
@@ -143,34 +143,40 @@ export default function TerminalChart({
         },
         crosshair: {
           mode: LC.CrosshairMode.Normal,
-          vertLine: { color: 'rgba(232,193,90,0.55)', labelBackgroundColor: '#5c4a1a' },
-          horzLine: { color: 'rgba(232,193,90,0.55)', labelBackgroundColor: '#5c4a1a' },
+          vertLine: { color: "rgba(232,193,90,0.55)", labelBackgroundColor: "#5c4a1a" },
+          horzLine: { color: "rgba(232,193,90,0.55)", labelBackgroundColor: "#5c4a1a" },
         },
         localization: { priceFormatter: formatPrice },
       });
 
       const precision = pricePrecision(lastPrice || 1);
       const priceSeries =
-        mode === 'candles'
+        mode === "candles"
           ? chart.addSeries(LC.CandlestickSeries, {
-              upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN,
-              wickUpColor: UP, wickDownColor: DOWN,
-              priceFormat: { type: 'price', precision, minMove: Math.pow(10, -precision) },
+              upColor: UP,
+              downColor: DOWN,
+              borderUpColor: UP,
+              borderDownColor: DOWN,
+              wickUpColor: UP,
+              wickDownColor: DOWN,
+              priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) },
             })
           : chart.addSeries(LC.AreaSeries, {
-              lineColor: GOLD, lineWidth: 2,
-              topColor: 'rgba(232,193,90,0.30)', bottomColor: 'rgba(232,193,90,0)',
-              priceFormat: { type: 'price', precision, minMove: Math.pow(10, -precision) },
+              lineColor: GOLD,
+              lineWidth: 2,
+              topColor: "rgba(232,193,90,0.30)",
+              bottomColor: "rgba(232,193,90,0)",
+              priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) },
             });
 
       const volSeries = chart.addSeries(LC.HistogramSeries, {
-        priceFormat: { type: 'volume' },
-        priceScaleId: '',
-        color: 'rgba(233,64,168,0.40)',
+        priceFormat: { type: "volume" },
+        priceScaleId: "",
+        color: "rgba(233,64,168,0.40)",
       });
       volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
 
-      chart.subscribeCrosshairMove(param => {
+      chart.subscribeCrosshairMove((param) => {
         const legend = legendRef.current;
         if (!legend) return;
         const data = param.seriesData.get(priceSeries) as
@@ -178,15 +184,16 @@ export default function TerminalChart({
           | undefined;
         if (!data || param.time === undefined) {
           const last = candlesRef.current[candlesRef.current.length - 1];
-          legend.textContent = last ? ohlcText(last, mode) : '';
+          legend.textContent = last ? ohlcText(last, mode) : "";
           return;
         }
         const volume = (param.seriesData.get(volSeries) as { value?: number } | undefined)?.value;
         const priceText =
-          mode === 'candles' && data.open !== undefined
+          mode === "candles" && data.open !== undefined
             ? `O ${formatPrice(data.open)}  H ${formatPrice(data.high!)}  L ${formatPrice(data.low!)}  C ${formatPrice(data.close!)}`
             : formatPrice(data.value ?? 0);
-        legend.textContent = volume !== undefined ? `${priceText}  V ${formatVolume(volume)}` : priceText;
+        legend.textContent =
+          volume !== undefined ? `${priceText}  V ${formatVolume(volume)}` : priceText;
       });
 
       if (disposed) {
@@ -214,7 +221,8 @@ export default function TerminalChart({
   // Feed data into the chart whenever candles change (live updates included).
   const candlesRef = useRef<Candle[]>([]);
   candlesRef.current = candles;
-  const volColor = (c: Candle) => (c.close >= c.open ? 'rgba(34,192,122,0.45)' : 'rgba(229,72,77,0.45)');
+  const volColor = (c: Candle) =>
+    c.close >= c.open ? "rgba(34,192,122,0.45)" : "rgba(229,72,77,0.45)";
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -223,19 +231,27 @@ export default function TerminalChart({
     if (!chart || !priceSeries || !volSeries || candles.length === 0) return;
 
     priceSeries.setData(
-      candles.map(c =>
-        mode === 'candles'
+      candles.map((c) =>
+        mode === "candles"
           ? { time: c.t as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close }
           : { time: c.t as UTCTimestamp, value: c.close },
       ) as never,
     );
     volSeries.setData(
-      candles.map(c => ({ time: c.t as UTCTimestamp, value: c.volume, color: volColor(c) })) as never,
+      candles.map((c) => ({
+        time: c.t as UTCTimestamp,
+        value: c.volume,
+        color: volColor(c),
+      })) as never,
     );
 
     const last = candles[candles.length - 1];
     if (priceLineRef.current) {
-      try { priceSeries.removePriceLine(priceLineRef.current); } catch { /* series may be fresh */ }
+      try {
+        priceSeries.removePriceLine(priceLineRef.current);
+      } catch {
+        /* series may be fresh */
+      }
       priceLineRef.current = null;
     }
     priceLineRef.current = priceSeries.createPriceLine({
@@ -244,7 +260,7 @@ export default function TerminalChart({
       lineWidth: 1,
       lineStyle: 2, // dashed
       axisLabelVisible: true,
-      title: '',
+      title: "",
     });
 
     chart.timeScale().fitContent();
@@ -255,24 +271,26 @@ export default function TerminalChart({
 
   const setParamInterval = (v: number) => {
     setInterval(v);
-    if (v >= 86400) setRange(r => (r === 0 ? r : Math.max(r, 86_400)));
+    if (v >= 86400) setRange((r) => (r === 0 ? r : Math.max(r, 86_400)));
   };
 
   return (
-    <div className={fullscreen ? 'fixed inset-0 z-50 overflow-auto bg-background p-4' : 'w-full'}>
+    <div className={fullscreen ? "fixed inset-0 z-50 overflow-auto bg-background p-4" : "w-full"}>
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-            {base ?? 'BASE'} / {quote ?? 'QUOTE'}
+            {base ?? "BASE"} / {quote ?? "QUOTE"}
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-xl font-bold font-mono text-wolf-gold">
-              {lastPrice > 0 ? formatPrice(lastPrice) : '—'}
+              {lastPrice > 0 ? formatPrice(lastPrice) : "—"}
             </span>
             {candles.length > 1 && (
-              <span className={`text-xs font-bold font-mono ${change >= 0 ? 'text-wolf-green' : 'text-wolf-red'}`}>
-                {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(2)}%
+              <span
+                className={`text-xs font-bold font-mono ${change >= 0 ? "text-wolf-green" : "text-wolf-red"}`}
+              >
+                {change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(2)}%
               </span>
             )}
           </div>
@@ -280,12 +298,14 @@ export default function TerminalChart({
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1 rounded-lg bg-wolf-surface/60 p-0.5">
-            {RANGES.map(opt => (
+            {RANGES.map((opt) => (
               <button
                 key={opt.label}
                 onClick={() => setRange(opt.seconds)}
                 className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
-                  range === opt.seconds ? 'bg-wolf-pink text-white' : 'text-muted-foreground hover:text-wolf-pink'
+                  range === opt.seconds
+                    ? "bg-wolf-pink text-white"
+                    : "text-muted-foreground hover:text-wolf-pink"
                 }`}
               >
                 {opt.label}
@@ -293,12 +313,14 @@ export default function TerminalChart({
             ))}
           </div>
           <div className="flex items-center gap-1 rounded-lg bg-wolf-surface/60 p-0.5">
-            {INTERVALS.map(opt => (
+            {INTERVALS.map((opt) => (
               <button
                 key={opt.value}
                 onClick={() => setParamInterval(opt.value)}
                 className={`px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
-                  interval === opt.value ? 'bg-wolf-gold text-wolf-dark' : 'text-muted-foreground hover:text-wolf-gold'
+                  interval === opt.value
+                    ? "bg-wolf-gold text-wolf-dark"
+                    : "text-muted-foreground hover:text-wolf-gold"
                 }`}
               >
                 {opt.label}
@@ -306,14 +328,14 @@ export default function TerminalChart({
             ))}
           </div>
           <button
-            onClick={() => setMode(m => (m === 'candles' ? 'area' : 'candles'))}
+            onClick={() => setMode((m) => (m === "candles" ? "area" : "candles"))}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-gold transition-colors"
             title="Toggle chart type"
           >
-            {mode === 'candles' ? '🕯 Candles' : '📈 Area'}
+            {mode === "candles" ? "🕯 Candles" : "📈 Area"}
           </button>
           <button
-            onClick={() => setInvert(v => !v)}
+            onClick={() => setInvert((v) => !v)}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-pink transition-colors"
             title="Invert price"
           >
@@ -328,19 +350,19 @@ export default function TerminalChart({
             Fit
           </button>
           <button
-            onClick={() => setFullscreen(f => !f)}
+            onClick={() => setFullscreen((f) => !f)}
             aria-pressed={fullscreen}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-pink transition-colors"
-            title={fullscreen ? 'Exit fullscreen (Esc)' : 'Expand chart'}
+            title={fullscreen ? "Exit fullscreen (Esc)" : "Expand chart"}
           >
-            {fullscreen ? '✕ Exit' : '⛶ Expand'}
+            {fullscreen ? "✕ Exit" : "⛶ Expand"}
           </button>
           <button
             onClick={refresh}
             disabled={loading}
             className="px-2 py-1 rounded text-[10px] font-bold bg-wolf-surface text-muted-foreground hover:text-wolf-cyan transition-colors disabled:opacity-50"
           >
-            {loading ? '⏳' : '🔄'}
+            {loading ? "⏳" : "🔄"}
           </button>
         </div>
       </div>
@@ -362,16 +384,28 @@ export default function TerminalChart({
         <div className="rounded-xl bg-wolf-surface/30 border border-wolf-border/30 p-1 relative">
           <div
             ref={containerRef}
-            style={fullscreen ? { height: 'calc(100vh - 12rem)' } : compactOnMobile ? undefined : { height }}
-            className={`w-full min-w-0 ${compactOnMobile && !fullscreen ? 'h-[300px] sm:h-[380px]' : ''}`}
+            style={
+              fullscreen
+                ? { height: "calc(100vh - 12rem)" }
+                : compactOnMobile
+                  ? undefined
+                  : { height }
+            }
+            className={`w-full min-w-0 ${compactOnMobile && !fullscreen ? "h-[300px] sm:h-[380px]" : ""}`}
           />
           {!ready && (
             <div className="absolute inset-0 flex items-center justify-center text-[10px] text-muted-foreground bg-wolf-surface/60 rounded-xl">
               Loading terminal…
             </div>
           )}
-          <div className="text-[9px] text-muted-foreground text-center pt-1">
-            On-chain Swap events · {candles.length} candles · live per block
+          <div
+            role="status"
+            aria-live="polite"
+            className="text-[9px] text-muted-foreground text-center pt-1"
+          >
+            {loading
+              ? `Indexing historical swaps · ${candles.length} candles loaded`
+              : `On-chain Swap events · ${candles.length} candles · live per block`}
           </div>
         </div>
       )}
@@ -379,8 +413,8 @@ export default function TerminalChart({
   );
 }
 
-function ohlcText(c: Candle, mode: 'candles' | 'area'): string {
+function ohlcText(c: Candle, mode: "candles" | "area"): string {
   const volume = `V ${formatVolume(c.volume)}`;
-  if (mode === 'area') return `${formatPrice(c.close)}  ${volume}`;
+  if (mode === "area") return `${formatPrice(c.close)}  ${volume}`;
   return `O ${formatPrice(c.open)}  H ${formatPrice(c.high)}  L ${formatPrice(c.low)}  C ${formatPrice(c.close)}  ${volume}`;
 }
