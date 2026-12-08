@@ -216,8 +216,14 @@ export default function SwapCard({ swap, getAmountsOut, getBestRoute, previewSwa
       setFromAmount('');
       setToAmount('');
       loadBalances();
-    } catch (e: any) {
-      toast.error(`${buttonLabel} failed`, { description: e.reason || e.message || 'Unknown error' });
+    } catch (e: unknown) {
+      const reason =
+        typeof e === 'object' && e !== null && 'reason' in e && typeof e.reason === 'string'
+          ? e.reason
+          : e instanceof Error
+            ? e.message
+            : 'Unknown error';
+      toast.error(`${buttonLabel} failed`, { description: reason });
     }
   };
 
@@ -235,19 +241,13 @@ export default function SwapCard({ swap, getAmountsOut, getBestRoute, previewSwa
     <>
       <div className="moving-border-wrap w-full wolf-glow">
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: 'easeOut' }}
-          className="moving-border-inner rounded-2xl p-5 overflow-hidden"
+          className="moving-border-inner rounded-2xl p-3 overflow-hidden sm:p-5"
         >
         {/* Header */}
-        <div className="flex items-center justify-between mb-5">
+        <div className="mb-4 flex items-center justify-between sm:mb-5">
           <h2 className="text-lg font-bold tracking-tight">Swap</h2>
           <div className="flex items-center gap-2">
-            <button className="p-2 rounded-lg hover:bg-wolf-surface transition-colors text-muted-foreground hover:text-foreground">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14"/></svg>
-            </button>
-            <button className="p-2 rounded-lg hover:bg-wolf-surface transition-colors text-muted-foreground hover:text-foreground">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-            </button>
-            <button onClick={() => setShowSettings(!showSettings)} className="p-2 rounded-lg hover:bg-wolf-surface transition-colors text-muted-foreground hover:text-foreground">
+            <button onClick={() => setShowSettings(!showSettings)} aria-label="Swap settings" aria-expanded={showSettings} className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-wolf-surface hover:text-foreground">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
@@ -257,7 +257,7 @@ export default function SwapCard({ swap, getAmountsOut, getBestRoute, previewSwa
         <TxSettingsPanel open={showSettings} />
 
         {/* You pay */}
-        <div className="rounded-xl bg-wolf-dark/60 p-4 border border-wolf-border/20">
+        <div className="rounded-xl border border-wolf-border/20 bg-wolf-dark/60 p-3 sm:p-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs text-muted-foreground">You pay</span>
             <div className="flex items-center gap-1.5">
@@ -276,10 +276,10 @@ export default function SwapCard({ swap, getAmountsOut, getBestRoute, previewSwa
           </div>
           <div className="flex items-center gap-3">
             <input type="number" value={fromAmount} onChange={e => setFromAmount(e.target.value)}
-              placeholder="0" className="flex-1 bg-transparent text-2xl font-bold outline-none placeholder:text-muted-foreground/30 min-w-0"
+              placeholder="0" className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-foreground outline-none placeholder:text-muted-foreground/50"
             />
             <button onClick={() => setShowFromModal(true)}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-all shrink-0"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-wolf-border/40 bg-wolf-surface px-2 py-2 transition-all hover:bg-wolf-surface-hover sm:gap-2 sm:px-3"
             >
               <img src={fromToken.logo} alt={fromToken.symbol} className="w-6 h-6 rounded-full shrink-0" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
               <span className="font-semibold text-sm">{fromToken.symbol}</span>
@@ -299,17 +299,17 @@ export default function SwapCard({ swap, getAmountsOut, getBestRoute, previewSwa
         </div>
 
         {/* You receive */}
-        <div className="rounded-xl bg-wolf-dark/60 p-4 border border-wolf-border/20">
+        <div className="rounded-xl border border-wolf-border/20 bg-wolf-dark/60 p-3 sm:p-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs text-muted-foreground">You receive</span>
             <span className="text-xs text-muted-foreground">{parseFloat(toBalance).toFixed(4)}</span>
           </div>
           <div className="flex items-center gap-3">
             <input type="number" value={toAmount} readOnly placeholder="0"
-              className="flex-1 bg-transparent text-2xl font-bold outline-none placeholder:text-muted-foreground/30 min-w-0"
+              className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-foreground outline-none placeholder:text-muted-foreground/50"
             />
             <button onClick={() => setShowToModal(true)}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-all shrink-0"
+              className="flex shrink-0 items-center gap-1.5 rounded-xl border border-wolf-border/40 bg-wolf-surface px-2 py-2 transition-all hover:bg-wolf-surface-hover sm:gap-2 sm:px-3"
             >
               <img src={toToken.logo} alt={toToken.symbol} className="w-6 h-6 rounded-full shrink-0" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
               <span className="font-semibold text-sm">{toToken.symbol}</span>

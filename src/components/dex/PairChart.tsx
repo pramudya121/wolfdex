@@ -66,21 +66,36 @@ export default function PairChart({
   }, [allCandles, range]);
 
 
-  const data = useMemo(() =>
-    candles.map((c: Candle) => ({
+  const data = useMemo(() => {
+    const maxPoints = 600;
+    const groupSize = Math.max(1, Math.ceil(candles.length / maxPoints));
+    const grouped: Candle[] = [];
+
+    for (let start = 0; start < candles.length; start += groupSize) {
+      const group = candles.slice(start, start + groupSize);
+      const first = group[0];
+      const last = group[group.length - 1];
+      grouped.push({
+        t: first.t,
+        open: first.open,
+        high: Math.max(...group.map(candle => candle.high)),
+        low: Math.min(...group.map(candle => candle.low)),
+        close: last.close,
+        volume: group.reduce((total, candle) => total + candle.volume, 0),
+      });
+    }
+
+    return grouped.map((c: Candle) => ({
       ...c,
       label: new Date(c.t * 1000).toLocaleString('en', {
         month: 'short', day: 'numeric',
         hour: interval < 86400 ? '2-digit' : undefined,
       }),
-      // Recharts can't draw real candles natively — we fake it with two bars:
-      //   - wickRange: [low, high] thin gray bar
-      //   - bodyRange: [min(open,close), max(open,close)] colored bar
       wick: [c.low, c.high],
       body: [Math.min(c.open, c.close), Math.max(c.open, c.close)],
       bullish: c.close >= c.open,
-    })),
-  [candles, interval]);
+    }));
+  }, [candles, interval]);
 
   const lastPrice = candles.length > 0 ? candles[candles.length - 1].close : 0;
   const firstPrice = candles.length > 0 ? candles[0].open : 0;
