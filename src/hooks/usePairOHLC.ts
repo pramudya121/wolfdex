@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ethers } from "ethers";
-import { PAIR_ABI } from "@/config/abis";
+import { ERC20_ABI, PAIR_ABI } from "@/config/abis";
 import { CHAIN_CONFIG } from "@/config/contracts";
 import { getReadProvider } from "@/lib/rpc";
 import { subscribeBlocks } from "@/lib/liveBlocks";
@@ -33,6 +33,7 @@ const FAST_LOOKBACK = 1500;
 const LOG_CHUNK_BLOCKS = 2000;
 const CACHE_TTL = 90_000;
 const historyRequests = new Map<string, Promise<{ candles: Candle[]; indexedThrough: number }>>();
+const pairDecimalsRequests = new Map<string, Promise<[number, number]>>();
 const SWAP_TOPIC = ethers.utils.id("Swap(address,uint256,uint256,uint256,uint256,address)");
 
 type PageCursor = Record<string, string | number>;
@@ -49,7 +50,39 @@ interface CacheEntry {
 }
 
 function cacheKey(pair: string, interval: number, invert: boolean) {
-  return `wolfdex.ohlc.${pair.toLowerCase()}.${interval}.${invert ? "1" : "0"}.v3`;
+  return `wolfdex.ohlc.${pair.toLowerCase()}.${interval}.${invert ? "1" : "0"}.v4`;
+}
+
+async function getPairTokenDecimals(
+  pairAddress: string,
+  provider: ethers.providers.Provider,
+): Promise<[number, number]> {
+  const key = pairAddress.toLowerCase();
+  const cached = pairDecimalsRequests.get(key);
+  if (cached) return cached;
+
+  const request = (async (): Promise<[number, number]> => {
+    const pair = new ethers.Contract(pairAddress, PAIR_ABI, provider);
+    const [token0, token1] = await Promise.all([pair.token0(), pair.token1()]);
+    const readDecimals = async (address: string): Promise<number> => {
+      try {
+        const value = await new ethers.Contract(address, ERC20_ABI, provider).decimals();
+        const decimals = Number(value);
+        return Number.isInteger(decimals) && decimals >= 0 && decimals <= 36 ? decimals : 18;
+      } catch {
+        return 18;
+      }
+    };
+    return Promise.all([readDecimals(token0), readDecimals(token1)]);
+  })();
+
+  pairDecimalsRequests.set(key, request);
+  try {
+    return await request;
+  } catch (error) {
+    if (pairDecimalsRequests.get(key) === request) pairDecimalsRequests.delete(key);
+    throw error;
+  }
 }
 
 function readCache(pair: string, interval: number, invert: boolean): CacheEntry | null {
@@ -82,45 +115,68 @@ function writeCache(c: CacheEntry) {
 
 type PricePoint = { t: number; price: number; vol: number };
 
+function makePricePoint(
+  timestamp: number,
+  amount0In: ethers.BigNumber,
+  amount1In: ethers.BigNumber,
+  amount0Out: ethers.BigNumber,
+  amount1Out: ethers.BigNumber,
+  token0Decimals: number,
+  token1Decimals: number,
+  invert: boolean,
+): PricePoint | null {
+  const raw0 = amount0In.gte(amount0Out) ? amount0In.sub(amount0Out) : amount0Out.sub(amount0In);
+  const raw1 = amount1In.gte(amount1Out) ? amount1In.sub(amount1Out) : amount1Out.sub(amount1In);
+  if (raw0.isZero() || raw1.isZero()) return null;
+
+  const amount0 = Number(ethers.utils.formatUnits(raw0, token0Decimals));
+  const amount1 = Number(ethers.utils.formatUnits(raw1, token1Decimals));
+  if (!Number.isFinite(amount0) || !Number.isFinite(amount1) || amount0 <= 0 || amount1 <= 0)
+    return null;
+
+  const price = amount1 / amount0;
+  const final = invert ? 1 / price : price;
+  const volume = invert ? amount0 : amount1;
+  if (!Number.isFinite(final) || final <= 0) return null;
+  return { t: timestamp, price: final, vol: volume };
+}
+
 async function toPoints(
   logs: ethers.Event[],
   provider: ethers.providers.Provider,
+  token0Decimals: number,
+  token1Decimals: number,
   invert: boolean,
 ): Promise<PricePoint[]> {
-  // Batch block timestamp lookups (10 at a time) — most RPCs are
-  // fast for getBlock but we still avoid serial waterfalls.
-  const blockNums = Array.from(new Set(logs.map((l) => l.blockNumber)));
+  const blockNums = Array.from(new Set(logs.map((log) => log.blockNumber)));
   const tsMap = new Map<number, number>();
   const CHUNK = 10;
   for (let i = 0; i < blockNums.length; i += CHUNK) {
     const slice = blockNums.slice(i, i + CHUNK);
-    const blocks = await Promise.all(slice.map((b) => provider.getBlock(b).catch(() => null)));
-    slice.forEach((b, idx) => {
-      if (blocks[idx]) tsMap.set(b, blocks[idx]!.timestamp);
+    const blocks = await Promise.all(
+      slice.map((block) => provider.getBlock(block).catch(() => null)),
+    );
+    slice.forEach((block, index) => {
+      if (blocks[index]) tsMap.set(block, blocks[index]!.timestamp);
     });
   }
 
-  // Build per-swap price points
   const points: PricePoint[] = [];
   for (const log of logs) {
-    const ts = tsMap.get(log.blockNumber);
-    if (!ts) continue;
-    const a0In = log.args!.amount0In as ethers.BigNumber;
-    const a1In = log.args!.amount1In as ethers.BigNumber;
-    const a0Out = log.args!.amount0Out as ethers.BigNumber;
-    const a1Out = log.args!.amount1Out as ethers.BigNumber;
-    // Net token0 / token1 movement: positive = into pool
-    const t0 = parseFloat(ethers.utils.formatEther(a0In.sub(a0Out)));
-    const t1 = parseFloat(ethers.utils.formatEther(a1In.sub(a1Out)));
-    if (t0 === 0 || t1 === 0) continue;
-    // price of token0 in token1: -t1/t0 if direction reverses, magnitude is what we want
-    const price = Math.abs(t1) / Math.abs(t0);
-    const final = invert ? (price === 0 ? 0 : 1 / price) : price;
-    const vol = invert ? Math.abs(t0) : Math.abs(t1);
-    if (!isFinite(final) || final <= 0) continue;
-    points.push({ t: ts, price: final, vol });
+    const timestamp = tsMap.get(log.blockNumber);
+    if (!timestamp) continue;
+    const point = makePricePoint(
+      timestamp,
+      log.args!.amount0In as ethers.BigNumber,
+      log.args!.amount1In as ethers.BigNumber,
+      log.args!.amount0Out as ethers.BigNumber,
+      log.args!.amount1Out as ethers.BigNumber,
+      token0Decimals,
+      token1Decimals,
+      invert,
+    );
+    if (point) points.push(point);
   }
-
   return points;
 }
 
@@ -130,23 +186,32 @@ interface ExplorerLog {
   topics: Array<string | null>;
 }
 
-function toExplorerPoints(logs: ExplorerLog[], invert: boolean): PricePoint[] {
+function toExplorerPoints(
+  logs: ExplorerLog[],
+  token0Decimals: number,
+  token1Decimals: number,
+  invert: boolean,
+): PricePoint[] {
   const points: PricePoint[] = [];
   for (const log of logs) {
     if (log.topics[0]?.toLowerCase() !== SWAP_TOPIC.toLowerCase()) continue;
-    const [a0In, a1In, a0Out, a1Out] = ethers.utils.defaultAbiCoder.decode(
+    const [amount0In, amount1In, amount0Out, amount1Out] = ethers.utils.defaultAbiCoder.decode(
       ["uint256", "uint256", "uint256", "uint256"],
       log.data,
     ) as [ethers.BigNumber, ethers.BigNumber, ethers.BigNumber, ethers.BigNumber];
-    const t0 = parseFloat(ethers.utils.formatEther(a0In.sub(a0Out)));
-    const t1 = parseFloat(ethers.utils.formatEther(a1In.sub(a1Out)));
-    if (t0 === 0 || t1 === 0) continue;
-    const price = Math.abs(t1) / Math.abs(t0);
-    const final = invert ? 1 / price : price;
-    const vol = invert ? Math.abs(t0) : Math.abs(t1);
     const timestamp = Math.floor(Date.parse(log.block_timestamp) / 1000);
-    if (!Number.isFinite(final) || final <= 0 || !Number.isFinite(timestamp)) continue;
-    points.push({ t: timestamp, price: final, vol });
+    if (!Number.isFinite(timestamp)) continue;
+    const point = makePricePoint(
+      timestamp,
+      amount0In,
+      amount1In,
+      amount0Out,
+      amount1Out,
+      token0Decimals,
+      token1Decimals,
+      invert,
+    );
+    if (point) points.push(point);
   }
   return points;
 }
@@ -212,7 +277,7 @@ export function usePairOHLC(
 
   /** Load all indexed Swap events, then use the RPC for small live catch-up ranges. */
   const backfillHistory = useCallback(
-    async (head: number, cached: CacheEntry | null) => {
+    async (head: number, cached: CacheEntry | null, tokenDecimals: [number, number]) => {
       if (!pairAddress) return;
       const requestKey = cacheKey(pairAddress, interval, invert);
       const pending = historyRequests.get(requestKey);
@@ -237,7 +302,10 @@ export function usePairOHLC(
             items?: ExplorerLog[];
             next_page_params?: PageCursor | null;
           };
-          const pageCandles = bucketize(toExplorerPoints(page.items ?? [], invert), interval);
+          const pageCandles = bucketize(
+            toExplorerPoints(page.items ?? [], tokenDecimals[0], tokenDecimals[1], invert),
+            interval,
+          );
           merged = mergeCandles(merged, pageCandles, true);
           nextPageParams = page.next_page_params ?? null;
           historyComplete = nextPageParams === null;
@@ -259,7 +327,10 @@ export function usePairOHLC(
           const end = Math.min(cursor + LOG_CHUNK_BLOCKS - 1, head);
           const logs = await pair.queryFilter(pair.filters.Swap(), cursor, end);
           if (logs.length > 0) {
-            const chunk = bucketize(await toPoints(logs, provider, invert), interval);
+            const chunk = bucketize(
+              await toPoints(logs, provider, tokenDecimals[0], tokenDecimals[1], invert),
+              interval,
+            );
             merged = mergeCandles(merged, chunk);
           }
           indexedThrough = end;
@@ -300,6 +371,7 @@ export function usePairOHLC(
       const attempt = async (): Promise<boolean> => {
         try {
           const provider = getReadProvider();
+          const tokenDecimals = await getPairTokenDecimals(pairAddress, provider);
           const head = await provider.getBlockNumber();
           setLatestBlock(head);
           const currentCache = readCache(pairAddress, interval, invert);
@@ -319,11 +391,16 @@ export function usePairOHLC(
             const from = Math.max(0, head - FAST_LOOKBACK);
             const recentLogs = await pair.queryFilter(pair.filters.Swap(), from, head);
             if (recentLogs.length > 0) {
-              setCandles(bucketize(await toPoints(recentLogs, provider, invert), interval));
+              setCandles(
+                bucketize(
+                  await toPoints(recentLogs, provider, tokenDecimals[0], tokenDecimals[1], invert),
+                  interval,
+                ),
+              );
             }
           }
 
-          const result = await backfillHistory(head, currentCache);
+          const result = await backfillHistory(head, currentCache, tokenDecimals);
           if (result) {
             writeCache({
               candles: result.candles,
@@ -383,7 +460,11 @@ export function usePairOHLC(
         headRef.current = head;
         setLatestBlock(head);
         if (logs.length === 0) return;
-        const fresh = bucketize(await toPoints(logs, provider, invert), interval);
+        const tokenDecimals = await getPairTokenDecimals(pairAddress, provider);
+        const fresh = bucketize(
+          await toPoints(logs, provider, tokenDecimals[0], tokenDecimals[1], invert),
+          interval,
+        );
         setCandles((prev) => {
           const merged = mergeCandles(prev, fresh);
           writeCache({
