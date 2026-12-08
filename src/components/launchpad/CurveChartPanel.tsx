@@ -196,8 +196,13 @@ export default function CurveChartPanel({
           formatValue={formatValue}
         />
         {!activity && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground" role="status">
-            {activityUnavailable ? "Chart activity is unavailable. Use Retry activity above." : "Loading chart activity…"}
+          <div
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
+            role="status"
+          >
+            {activityUnavailable
+              ? "Chart activity is unavailable. Use Retry activity above."
+              : "Loading chart activity…"}
           </div>
         )}
         {activity && currency === "usd" && usdPerNative <= 0 && (
@@ -223,8 +228,12 @@ export default function CurveChartPanel({
         <span>Volume in {unit} · On-chain trades</span>
         <span>
           {activity
-            ? `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
-            : activityUnavailable ? "Activity unavailable" : "Loading activity…"}
+            ? activity.tradesTruncated
+              ? `Partial history · latest ${activity.trades.length} trades within ${Math.round(activity.windowSeconds / 86400)}d`
+              : `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
+            : activityUnavailable
+              ? "Activity unavailable"
+              : "Loading activity…"}
         </span>
       </div>
     </section>

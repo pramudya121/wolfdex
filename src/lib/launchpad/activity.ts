@@ -1,23 +1,22 @@
-import { BigNumber, ethers } from 'ethers';
-import type { CurveTrade } from './chain';
+import { BigNumber, ethers } from "ethers";
+import type { CurveTrade } from "./chain";
 
 export const CHART_TIMEFRAMES = [
-  { label: '1m', seconds: 60 },
-  { label: '5m', seconds: 300 },
-  { label: '15m', seconds: 900 },
-  { label: '1h', seconds: 3_600 },
-  { label: '4h', seconds: 14_400 },
-  { label: '1d', seconds: 86_400 },
-  { label: '1w', seconds: 604_800 },
+  { label: "1m", seconds: 60 },
+  { label: "5m", seconds: 300 },
+  { label: "15m", seconds: 900 },
+  { label: "1h", seconds: 3_600 },
+  { label: "4h", seconds: 14_400 },
+  { label: "1d", seconds: 86_400 },
 ] as const;
 
 export type ChartTimeframe = (typeof CHART_TIMEFRAMES)[number];
 
 export const CHANGE_WINDOWS = [
-  { label: '5m', seconds: 300 },
-  { label: '1h', seconds: 3_600 },
-  { label: '4h', seconds: 14_400 },
-  { label: '24h', seconds: 86_400 },
+  { label: "5m", seconds: 300 },
+  { label: "1h", seconds: 3_600 },
+  { label: "4h", seconds: 14_400 },
+  { label: "24h", seconds: 86_400 },
 ] as const;
 
 export interface Candle {
@@ -58,7 +57,9 @@ export function changePercentSince(
   if (!currentPriceWei) return null;
   const first = trades.find((trade) => trade.timestamp >= sinceTimestamp);
   if (!first || first.priceWei.isZero()) return null;
-  return Number(currentPriceWei.sub(first.priceWei).mul(10_000).div(first.priceWei).toString()) / 100;
+  return (
+    Number(currentPriceWei.sub(first.priceWei).mul(10_000).div(first.priceWei).toString()) / 100
+  );
 }
 
 export function tradesSince(trades: CurveTrade[], sinceTimestamp: number): CurveTrade[] {
@@ -70,17 +71,17 @@ export function volumeWei(trades: CurveTrade[]): BigNumber {
 }
 
 export function formatChange(percent: number | null): string {
-  if (percent === null) return '—';
-  return `${percent > 0 ? '+' : ''}${percent.toFixed(2)}%`;
+  if (percent === null) return "—";
+  return `${percent > 0 ? "+" : ""}${percent.toFixed(2)}%`;
 }
 
 export function changeClass(percent: number | null): string {
-  if (percent === null || percent === 0) return 'text-muted-foreground';
-  return percent > 0 ? 'text-emerald-400' : 'text-rose-400';
+  if (percent === null || percent === 0) return "text-muted-foreground";
+  return percent > 0 ? "text-emerald-400" : "text-rose-400";
 }
 
 export function timeAgo(timestamp: number, now = nowSeconds()): string {
-  if (!timestamp) return '—';
+  if (!timestamp) return "—";
   const diff = Math.max(0, now - timestamp);
   if (diff < 60) return `${diff}s ago`;
   if (diff < 3_600) return `${Math.floor(diff / 60)}m ago`;
@@ -89,5 +90,5 @@ export function timeAgo(timestamp: number, now = nowSeconds()): string {
 }
 
 export function formatChartValue(value: number): string {
-  return value.toLocaleString('en-US', { maximumSignificantDigits: 4 });
+  return value.toLocaleString("en-US", { maximumSignificantDigits: 4 });
 }

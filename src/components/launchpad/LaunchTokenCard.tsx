@@ -51,7 +51,7 @@ export default function LaunchTokenCard({
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wolf-pink"
       />
 
-      <div className="relative aspect-[16/10] overflow-hidden bg-wolf-dark">
+      <div className="relative aspect-[16/8] overflow-hidden bg-wolf-dark">
         <img
           src={registryLogo || FALLBACK_TOKEN_LOGO}
           alt={`${name} logo`}
@@ -82,7 +82,7 @@ export default function LaunchTokenCard({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-3">
+      <div className="flex flex-1 flex-col gap-2 p-2.5">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-base font-bold leading-tight">{name}</h3>
@@ -96,10 +96,10 @@ export default function LaunchTokenCard({
           />
         </div>
 
-        <div className="flex items-end justify-between gap-2 border-b border-wolf-border/40 pb-4">
+        <div className="flex items-end justify-between gap-2 border-b border-wolf-border/40 pb-2">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">Market cap</p>
-            <p className="mt-1 truncate font-mono text-lg font-bold tracking-tight">
+            <p className="mt-1 truncate font-mono text-sm font-bold tracking-tight">
               {marketCapText}
             </p>
           </div>
@@ -144,7 +144,7 @@ export default function LaunchTokenCard({
             )}
           </div>
         </div>
-        <p className="truncate border-t border-wolf-border/40 pt-3 text-xs text-muted-foreground">
+        <p className="truncate border-t border-wolf-border/40 pt-2 text-[11px] text-muted-foreground">
           Created by{" "}
           <span className="font-mono text-foreground/80">{shortAddress(token.creator)}</span>
         </p>
