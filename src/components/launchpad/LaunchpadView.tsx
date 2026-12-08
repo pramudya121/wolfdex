@@ -4,6 +4,7 @@ import type { BigNumber } from "ethers";
 import { Grid2X2, List, Plus, Settings2 } from "lucide-react";
 import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import { useDexContext } from "@/context/DexContext";
+import { useLaunchpadAdmin } from "@/hooks/useLaunchpadAdmin";
 import { useFactoryInfo, useLaunchpadTokens, useLaunchpadTradeWindows } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
 import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
@@ -57,6 +58,7 @@ function sortLaunches(launches: LaunchTokenSummary[], sort: MarketSort): LaunchT
 
 export default function LaunchpadView() {
   const { wallet } = useDexContext();
+  const { isAdmin } = useLaunchpadAdmin();
   const nativeUsd = useNativeUsdPrice();
   const { data: tokens, error, isLoading, mutate } = useLaunchpadTokens();
   const { data: tradeWindows, isLoading: loadingTradeWindows } = useLaunchpadTradeWindows(tokens);
@@ -138,7 +140,7 @@ export default function LaunchpadView() {
           aria-hidden="true"
         />
         <h1 className="wolf-gradient-text relative z-10 mb-3 text-4xl font-black sm:text-5xl">
-          Bonding Curve Launchpad
+          MARKET WOLFDEX
         </h1>
         <p className="relative z-10 mx-auto max-w-xl text-muted-foreground">
           <TextGenerateEffect
@@ -177,13 +179,13 @@ export default function LaunchpadView() {
               <Plus className="size-4" aria-hidden="true" />
               Launch token
             </Link>
-            <Link
+            {isAdmin && <Link
               to="/launchpad/controls"
               className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
             >
               <Settings2 className="size-4" aria-hidden="true" />
               Controls
-            </Link>
+            </Link>}
           </div>
         </div>
 
@@ -223,7 +225,7 @@ export default function LaunchpadView() {
             id="market-sort"
             value={sort}
             onChange={(event) => setSort(event.target.value as MarketSort)}
-            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none"
+            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none"
           >
             {SORTS.map((option) => (
               <option key={option.id} value={option.id}>
@@ -264,7 +266,7 @@ export default function LaunchpadView() {
             value={search}
             onChange={(event) => changeSearch(event.target.value)}
             placeholder="Search tokens…"
-            className="w-full rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none sm:w-64 md:w-72"
+            className="w-full rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none sm:w-64 md:w-72"
           />
         </div>
 
@@ -290,7 +292,7 @@ export default function LaunchpadView() {
         )}
 
         {isLoading && !tokens && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 12 }, (_, index) => (
               <Skeleton key={index} className="aspect-[3/4]" />
             ))}
@@ -318,7 +320,7 @@ export default function LaunchpadView() {
               nativeUsd={nativeUsd}
             />
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {shown.map((token) => (
                 <LaunchTokenCard
                   key={token.token}

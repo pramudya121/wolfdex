@@ -50,7 +50,7 @@ export const useCurveDetail = (token?: string) =>
   );
 
 export const useContractOwner = (address?: string | null) =>
-  useSWR(address ? ['launchpad:owner', address] : null, ([, a]: [string, string]) => ownerOf(a));
+  useSWR(address ? ['launchpad:owner', address] : null, ([, a]: [string, string]) => ownerOf(a), { refreshInterval: LIVE_REFRESH_MS });
 
 export const useTokenMeta = (token?: string | null) =>
   useSWR(token ? ['launchpad:token-meta', token] : null, ([, t]: [string, string]) => fetchTokenMeta(t));

@@ -15,6 +15,11 @@ const LimitOrderCard = lazyWithRetry(() => import("@/components/dex/LimitOrderCa
 const OpenOrdersList = lazyWithRetry(() => import("@/components/dex/OpenOrdersList"));
 
 export const Route = createFileRoute("/swap")({
+  loader: () => {
+    if (typeof window !== 'undefined') {
+      void import('@/components/dex/SwapCard').catch(() => {});
+    }
+  },
   validateSearch: (search: Record<string, unknown>): { to?: string; from?: string } => ({
     to: typeof search.to === 'string' ? search.to : undefined,
     from: typeof search.from === 'string' ? search.from : undefined,
@@ -31,6 +36,11 @@ export const Route = createFileRoute("/swap")({
 });
 
 type Tab = 'swap' | 'limit';
+
+function preloadLimitTab() {
+  void import('@/components/dex/LimitOrderCard').catch(() => {});
+  void import('@/components/dex/OpenOrdersList').catch(() => {});
+}
 
 function SwapPage() {
   const { wallet, dex, txHistory } = useDexContext();
@@ -89,6 +99,9 @@ function SwapPage() {
         <div className="inline-flex p-1 rounded-full bg-wolf-surface/60 border border-wolf-border/30 mb-5 relative z-10">
           {(['swap', 'limit'] as const).map(t => (
             <button key={t}
+              onPointerEnter={t === 'limit' ? preloadLimitTab : undefined}
+              onFocus={t === 'limit' ? preloadLimitTab : undefined}
+              onTouchStart={t === 'limit' ? preloadLimitTab : undefined}
               onClick={() => setTab(t)}
               className={`relative px-5 py-1.5 rounded-full text-sm font-semibold transition-colors ${
                 tab === t ? 'text-white' : 'text-muted-foreground hover:text-foreground'

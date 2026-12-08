@@ -43,9 +43,9 @@ export default function CurveStatsRow({ detail, activity }: { detail: CurveDetai
       hint: 'Curve reserves',
     },
     {
-      label: 'Holders',
+      label: 'Known holders',
       value: activity ? String(activity.holders.length) : '—',
-      hint: `Seen in last ${windowDays}d`,
+      hint: `Recent ${windowDays}d sample`,
     },
   ];
 

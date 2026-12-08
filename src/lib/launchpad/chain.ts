@@ -404,8 +404,11 @@ export interface TokenHolder {
 export interface CurveActivity {
   /** Ascending by block, so the earliest trade in any window comes first. */
   trades: CurveTrade[];
-  /** Holders with a positive balance among addresses that received tokens in the window. */
+  /** Positive balances among recent recipients and the bonding curve, not a complete holder list. */
   holders: TokenHolder[];
+  /** ERC-20 supply; holderBlock is null when the RPC could only serve separate latest reads. */
+  holderSupply: BigNumber;
+  holderBlock: number | null;
   windowSeconds: number;
   /** Latest block covered by the trades; live sync resumes from the next block. */
   headBlock: number;
@@ -477,20 +480,31 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
 
   const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
 
-  const recipients = [...new Set(transferLogs.map((log) => tokenEvents.parseLog(log).args.to as string))]
-    .filter((address) => !isZeroAddress(address) && address.toLowerCase() !== curve.toLowerCase())
+  const recentRecipients = [...new Set(transferLogs.map((log) => (tokenEvents.parseLog(log).args.to as string).toLowerCase()))]
+    .filter((address) => !isZeroAddress(address) && address !== curve.toLowerCase())
     .slice(-MAX_HOLDER_CANDIDATES);
-  const balances = await Promise.all(
-    recipients.map(async (address): Promise<TokenHolder | null> => {
-      const balance = await safe(tokenAt(token).balanceOf(address));
-      return balance ? { address, balance: balance as BigNumber } : null;
-    }),
-  );
-  const holders = balances
-    .filter((holder): holder is TokenHolder => holder !== null && holder.balance.gt(0))
-    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : -1));
+  const recipients = [...recentRecipients, curve.toLowerCase()];
+  const tokenContract = tokenAt(token);
+  const readBalances = (blockTag: number | 'latest') => Promise.all([
+    tokenContract.totalSupply({ blockTag }) as Promise<BigNumber>,
+    ...recipients.map((address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>),
+  ]);
+  let holderBlock: number | null = await provider.getBlockNumber();
+  let amounts: BigNumber[];
+  try {
+    amounts = await readBalances(holderBlock);
+  } catch {
+    // Public RPC nodes may prune historical state while a large holder sample is being read.
+    holderBlock = null;
+    amounts = await readBalances('latest');
+  }
+  const [holderSupply, ...balances] = amounts;
+  const holders = recipients
+    .map((address, index) => ({ address, balance: balances[index] }))
+    .filter((holder) => holder.balance.gt(0))
+    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
 
-  return { trades, holders, windowSeconds: ACTIVITY_WINDOW_SECONDS, headBlock: range.latest };
+  return { trades, holders, holderSupply, holderBlock, windowSeconds: ACTIVITY_WINDOW_SECONDS, headBlock: range.latest };
 }
 
 const MAX_LIVE_TRADES = 1_000;

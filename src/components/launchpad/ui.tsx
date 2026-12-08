@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 export const FALLBACK_TOKEN_LOGO = '/images/wdex-logo.png';
 
 export const inputClass =
-  'mt-1 w-full px-4 py-3 rounded-xl bg-wolf-surface border border-wolf-border/40 focus:border-wolf-red/60 focus:outline-none text-base font-mono disabled:opacity-60';
+  'mt-1 w-full px-4 py-3 rounded-xl bg-wolf-dark text-foreground border border-wolf-border focus:border-wolf-red/60 focus:outline-none text-base font-mono disabled:cursor-not-allowed disabled:text-muted-foreground';
 
 export const primaryButtonClass =
   'w-full px-4 py-3 rounded-xl font-semibold bg-gradient-to-r from-wolf-red to-wolf-pink text-white transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed';
@@ -59,7 +59,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`wolf-card rounded-3xl p-5 sm:p-6 min-w-0 ${className}`}>
+    <section className={`rounded-3xl border border-wolf-border/40 bg-wolf-surface p-5 text-foreground sm:p-6 min-w-0 ${className}`}>
       <header className="flex items-start gap-3 mb-5">
         {icon && (
           <div className="w-10 h-10 rounded-xl bg-wolf-surface flex items-center justify-center text-lg shrink-0" aria-hidden="true">
