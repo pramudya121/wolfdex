@@ -4,7 +4,7 @@ export default function LaunchPreview({ name, symbol }: { name: string; symbol: 
   return (
     <aside className="min-w-0">
       <h2 className="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">Live preview</h2>
-      <div className="rounded-2xl border border-wolf-border/50 bg-wolf-surface/70 p-3">
+      <div className="rounded-2xl border border-wolf-border/50 bg-wolf-surface p-3 text-foreground">
         <div className="flex aspect-square flex-col justify-between rounded-xl border border-wolf-border/50 bg-sky-950 p-3 text-sky-50">
           <div className="flex items-start justify-between text-xs font-bold"><span className="rounded bg-sky-600 px-2 py-1">{CHAIN_CONFIG.symbol}</span><span className="rounded bg-background px-2 py-1 text-foreground">New</span></div>
           <span className="self-center text-4xl font-black">{symbol.trim() ? symbol.trim().slice(0, 3).toUpperCase() : '?'}</span>

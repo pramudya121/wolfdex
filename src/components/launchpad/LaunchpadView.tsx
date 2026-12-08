@@ -225,7 +225,7 @@ export default function LaunchpadView() {
             id="market-sort"
             value={sort}
             onChange={(event) => setSort(event.target.value as MarketSort)}
-            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none"
+            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none"
           >
             {SORTS.map((option) => (
               <option key={option.id} value={option.id}>
@@ -266,7 +266,7 @@ export default function LaunchpadView() {
             value={search}
             onChange={(event) => changeSearch(event.target.value)}
             placeholder="Search tokens…"
-            className="w-full rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm focus:border-wolf-red/60 focus:outline-none sm:w-64 md:w-72"
+            className="w-full rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none sm:w-64 md:w-72"
           />
         </div>
 
