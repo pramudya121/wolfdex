@@ -131,9 +131,9 @@ export default function LimitOrderCard({
 
   return (
     <>
-      <div className="moving-border-wrap w-full max-w-[420px] mx-auto wolf-glow">
+      <div className="moving-border-wrap ml-auto w-full max-w-[420px] wolf-glow">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-          className="moving-border-inner rounded-2xl p-5 overflow-hidden"
+          className="moving-border-inner overflow-hidden rounded-2xl p-3 sm:p-5"
         >
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-bold flex items-center gap-2">

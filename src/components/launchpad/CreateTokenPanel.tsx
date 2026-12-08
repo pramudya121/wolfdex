@@ -239,9 +239,21 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                       disabled={submitting}
                       onChange={(event) => {
                         const file = event.target.files?.[0] ?? null;
-                        if (file && file.size > 512 * 1024) {
-                          toast.error("Logo too large", {
-                            description: "Maximum file size is 512 KB.",
+                        if (!file) {
+                          setLogoFile(null);
+                          return;
+                        }
+                        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+                          toast.error("Unsupported logo format", {
+                            description: "Choose a PNG, JPG, or WEBP image.",
+                          });
+                          event.target.value = "";
+                          setLogoFile(null);
+                          return;
+                        }
+                        if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+                          toast.error("Invalid logo size", {
+                            description: "Choose an image smaller than 5 MB.",
                           });
                           event.target.value = "";
                           setLogoFile(null);
@@ -252,13 +264,28 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                       className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-sky-50"
                     />
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      PNG, JPG, or WEBP · max 512 KB. You&apos;ll approve one wallet signature after
+                      PNG, JPG, or WEBP · max 5 MB. You&apos;ll approve one wallet signature after
                       the token is created.
                     </p>
                     {logoFile && (
-                      <p className="mt-1 truncate text-xs text-foreground">
-                        Selected: {logoFile.name}
-                      </p>
+                      <div className="mt-2 flex items-center justify-between gap-3 text-xs">
+                        <p className="min-w-0 truncate text-foreground">
+                          Selected: {logoFile.name}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLogoFile(null);
+                            const input = document.getElementById(
+                              "launch-logo",
+                            ) as HTMLInputElement | null;
+                            if (input) input.value = "";
+                          }}
+                          className="shrink-0 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -441,7 +468,7 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
             )}
           </div>
         </form>
-        <LaunchPreview name={name} symbol={symbol} />
+        <LaunchPreview name={name} symbol={symbol} logoFile={logoFile} />
       </div>
     </div>
   );

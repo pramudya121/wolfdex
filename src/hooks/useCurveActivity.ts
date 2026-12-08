@@ -1,12 +1,16 @@
-import useSWR, { useSWRConfig } from 'swr';
-import { fetchCurveActivity, syncCurveTrades, type CurveActivity } from '@/lib/launchpad/chain';
+import useSWR, { useSWRConfig } from "swr";
+import { fetchCurveActivity, syncCurveTrades, type CurveActivity } from "@/lib/launchpad/chain";
 
 const ACTIVITY_REFRESH_MS = 60_000;
 const LIVE_TRADE_REFRESH_MS = 4_000;
 
 type ActivityKey = [string, string, string];
 
-const activityKey = (curve: string, token: string): ActivityKey => ['launchpad:curve-activity', curve, token];
+const activityKey = (curve: string, token: string): ActivityKey => [
+  "launchpad:curve-activity",
+  curve,
+  token,
+];
 
 /**
  * Recent activity (trades and holders) refreshes every minute. A live tape also appends newly confirmed
@@ -24,11 +28,12 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
   const liveReady = Boolean(activity.data) && !activity.isValidating;
 
   useSWR(
-    curve && token && liveReady ? ['launchpad:curve-live', curve, token] : null,
+    curve && token && liveReady ? ["launchpad:curve-live", curve, token] : null,
     async () => {
       await mutate<CurveActivity>(
         activityKey(curve as string, token as string),
-        (current) => (current ? syncCurveTrades(current, curve as string) : current),
+        (current) =>
+          current ? syncCurveTrades(current, curve as string, token as string) : current,
         { revalidate: false },
       );
       return Date.now();

@@ -146,6 +146,11 @@ export default function CurveTradePanel({
             )
           : await sendLaunchpadTx<ContractReceipt>("Sell", () => curve.sell(amount, minOut));
       if (receipt) {
+        void fetch("/api/public/launchpad-trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transactionHash: receipt.transactionHash, token: detail.token }),
+        }).catch(() => undefined);
         setInitialBuyPending(false);
         setInput("");
         void mutateBalance();

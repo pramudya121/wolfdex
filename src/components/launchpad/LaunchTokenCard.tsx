@@ -127,7 +127,7 @@ export default function LaunchTokenCard({
           <div className="flex items-center justify-between gap-2 text-sm sm:text-xs">
             <span className="text-muted-foreground">Bonding progress</span>
             <span className="font-mono font-semibold">
-              {progress === null ? "—" : `${progress.toFixed(1)}%`}
+              {progress === null ? "—" : `${progress.toFixed(2)}%`}
             </span>
           </div>
           <div

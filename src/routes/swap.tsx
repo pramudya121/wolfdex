@@ -252,7 +252,7 @@ function SwapPage() {
           ))}
         </div>
 
-        <div className="grid w-full max-w-[1400px] items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)] xl:gap-7">
+        <div className="grid w-full max-w-[1600px] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] xl:gap-6">
           <section
             className="order-1 min-w-0 rounded-2xl border border-wolf-border/40 bg-wolf-dark/70 p-4 shadow-2xl sm:p-5 lg:order-1"
             aria-label="Price chart"
@@ -277,7 +277,7 @@ function SwapPage() {
                     {chartSymbols?.quote ?? chartTokens.from.symbol}
                   </h2>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    On-chain terminal chart · candles & volume
+                    On-chain terminal chart · candles &amp; volume
                   </p>
                 </div>
               </div>
@@ -304,7 +304,7 @@ function SwapPage() {
                 pairAddress={chartPair}
                 baseSymbol={chartSymbols?.base}
                 quoteSymbol={chartSymbols?.quote}
-                height={380}
+                height={500}
                 compactOnMobile
               />
             ) : (

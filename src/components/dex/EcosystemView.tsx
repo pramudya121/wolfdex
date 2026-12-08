@@ -53,7 +53,7 @@ const CATEGORY_STYLES: Record<string, string> = {
   Infrastructure: "bg-primary/15 text-primary",
   Bridge: "bg-primary/10 text-foreground",
 };
-const MAX_LOGO_BYTES = 512 * 1024;
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const ACCEPTED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 interface FormState {
@@ -135,7 +135,7 @@ export default function EcosystemView() {
       return;
     }
     if (file.size > MAX_LOGO_BYTES) {
-      toast.error("Logo is too large", { description: "Maximum file size is 512 KB." });
+      toast.error("Logo is too large", { description: "Maximum file size is 5 MB." });
       return;
     }
     clearLogoFile();
@@ -394,7 +394,7 @@ export default function EcosystemView() {
                             Upload project logo
                           </span>
                           <span className="mt-1 text-[10px] text-muted-foreground">
-                            PNG, JPG, WEBP · max 512 KB
+                            PNG, JPG, WEBP · max 5 MB
                           </span>
                         </>
                       )}

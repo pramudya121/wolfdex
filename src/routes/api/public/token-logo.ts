@@ -7,7 +7,7 @@ import {
   type WalletAuthorizationPurpose,
 } from "@/lib/walletAuthorization";
 
-const MAX_LOGO_BYTES = 512 * 1024;
+const MAX_LOGO_BYTES = 5 * 1024 * 1024;
 const PURPOSES = new Set<WalletAuthorizationPurpose>(["token-logo-upload", "ecosystem-dapp"]);
 const OWNABLE_ABI = ["function owner() view returns (address)"];
 const MAX_REQUEST_BYTES = MAX_LOGO_BYTES + 64 * 1024;
@@ -123,11 +123,11 @@ async function handle(request: Request) {
     return json(400, { error: "Invalid request size." });
   }
   if (contentLength > MAX_REQUEST_BYTES) {
-    return json(413, { error: "Logo too large (max 512 KB)." });
+    return json(413, { error: "Logo too large (max 5 MB)." });
   }
 
   const body = await readBoundedBody(request);
-  if (!body) return json(413, { error: "Logo too large (max 512 KB)." });
+  if (!body) return json(413, { error: "Logo too large (max 5 MB)." });
 
   const headers = new Headers(request.headers);
   headers.delete("content-length");
@@ -143,7 +143,7 @@ async function handle(request: Request) {
   const purposeValue = form.get("purpose");
   const authorizationValue = form.get("authorization");
   if (!(file instanceof File) || file.size < 1 || file.size > MAX_LOGO_BYTES) {
-    return json(400, { error: "Choose an image up to 512 KB." });
+    return json(400, { error: "Choose an image up to 5 MB." });
   }
   if (
     typeof purposeValue !== "string" ||

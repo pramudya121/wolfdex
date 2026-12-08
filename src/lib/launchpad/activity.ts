@@ -32,6 +32,7 @@ export const nowSeconds = () => Math.floor(Date.now() / 1000);
 /** Groups trades (ascending by time) into OHLC candles. `scale` converts the native price into the displayed unit. */
 export function buildCandles(trades: CurveTrade[], bucketSeconds: number, scale: number): Candle[] {
   const buckets = new Map<number, Candle>();
+  let previousPrice: number | null = null;
   for (const trade of trades) {
     if (!trade.timestamp) continue;
     const price = Number(ethers.utils.formatEther(trade.priceWei)) * scale;
@@ -42,8 +43,16 @@ export function buildCandles(trades: CurveTrade[], bucketSeconds: number, scale:
       candle.low = Math.min(candle.low, price);
       candle.close = price;
     } else {
-      buckets.set(time, { time, open: price, high: price, low: price, close: price });
+      const open = previousPrice ?? price;
+      buckets.set(time, {
+        time,
+        open,
+        high: Math.max(open, price),
+        low: Math.min(open, price),
+        close: price,
+      });
     }
+    previousPrice = price;
   }
   return [...buckets.values()].sort((a, b) => a.time - b.time);
 }

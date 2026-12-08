@@ -55,11 +55,17 @@ export default function LaunchTokenTable({
             const symbol = token.symbol ? `$${token.symbol}` : "—";
             const change = token.change24hPercent;
             const positive = (change ?? 0) >= 0;
-            const progress = token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
-            const nativePrice = token.priceWei ? Number(ethers.utils.formatUnits(token.priceWei, token.decimals)) : null;
+            const progress =
+              token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
+            const nativePrice = token.priceWei
+              ? Number(ethers.utils.formatUnits(token.priceWei, token.decimals))
+              : null;
             const priceUsd = nativePrice !== null && nativeUsd > 0 ? nativePrice * nativeUsd : null;
-            const nativeMarketCap = token.marketCapWei ? Number(ethers.utils.formatEther(token.marketCapWei)) : null;
-            const marketCapUsd = nativeMarketCap !== null && nativeUsd > 0 ? nativeMarketCap * nativeUsd : null;
+            const nativeMarketCap = token.marketCapWei
+              ? Number(ethers.utils.formatEther(token.marketCapWei))
+              : null;
+            const marketCapUsd =
+              nativeMarketCap !== null && nativeUsd > 0 ? nativeMarketCap * nativeUsd : null;
             const isWatched = watched.has(key);
             return (
               <tr
@@ -73,7 +79,7 @@ export default function LaunchTokenTable({
                   <Link
                     to="/launchpad/$address"
                     params={{ address: token.token }}
-                    search={{ initialBuy: '' }}
+                    search={{ initialBuy: "" }}
                     className="flex min-w-0 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
                   >
                     <img
@@ -91,12 +97,20 @@ export default function LaunchTokenTable({
                   </Link>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold">
-                  <div>{marketCapUsd !== null ? `$${fmtAmount(marketCapUsd, 2)}` : 'USD unavailable'}</div>
-                  <div className="text-[10px] font-normal text-muted-foreground">{fmtCompactEth(token.marketCapWei)}</div>
+                  <div>
+                    {marketCapUsd !== null ? `$${fmtAmount(marketCapUsd, 2)}` : "USD unavailable"}
+                  </div>
+                  <div className="text-[10px] font-normal text-muted-foreground">
+                    {fmtCompactEth(token.marketCapWei)}
+                  </div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-3 font-mono">
-                  <div>{priceUsd !== null ? `$${fmtAmount(priceUsd, 8)} USD` : 'USD unavailable'}</div>
-                  <div className="text-[10px] text-muted-foreground">{fmtEth(token.priceWei, 8)}</div>
+                  <div>
+                    {priceUsd !== null ? `$${fmtAmount(priceUsd, 8)} USD` : "USD unavailable"}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {fmtEth(token.priceWei, 8)}
+                  </div>
                 </td>
                 <td className="px-3 py-3 font-mono">{token.trades24h ?? "—"}</td>
                 <td className="min-w-36 px-3 py-3">
@@ -114,8 +128,8 @@ export default function LaunchTokenTable({
                         style={{ width: `${progress ?? 0}%` }}
                       />
                     </div>
-                    <span className="w-10 text-right font-mono text-[10px]">
-                      {progress === null ? '—' : `${progress.toFixed(0)}%`}
+                    <span className="w-14 text-right font-mono text-[10px]">
+                      {progress === null ? "—" : `${progress.toFixed(2)}%`}
                     </span>
                   </div>
                 </td>

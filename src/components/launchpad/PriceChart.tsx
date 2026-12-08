@@ -15,6 +15,14 @@ const DOWN_COLOR = "#f43f5e";
 const TEXT_COLOR = "#9ca3af";
 const GRID_COLOR = "rgba(148, 163, 184, 0.08)";
 
+function isAppendOnly<T extends { time: number }>(previous: T[], current: T[]) {
+  if (previous.length === 0 || current.length < previous.length) return false;
+  for (let index = 0; index < previous.length - 1; index += 1) {
+    if (JSON.stringify(previous[index]) !== JSON.stringify(current[index])) return false;
+  }
+  return current[previous.length - 1].time === previous[previous.length - 1].time;
+}
+
 export interface PriceChartHandle {
   download: () => void;
 }
@@ -36,6 +44,8 @@ const PriceChart = forwardRef<PriceChartHandle, PriceChartProps>(function PriceC
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const formatRef = useRef(formatValue);
   const fittedKeyRef = useRef<string | null>(null);
+  const previousCandlesRef = useRef<Candle[]>([]);
+  const previousVolumesRef = useRef<PriceChartProps["volumes"]>([]);
 
   useImperativeHandle(
     ref,
@@ -92,6 +102,8 @@ const PriceChart = forwardRef<PriceChartHandle, PriceChartProps>(function PriceC
       seriesRef.current = null;
       volumeRef.current = null;
       fittedKeyRef.current = null;
+      previousCandlesRef.current = [];
+      previousVolumesRef.current = [];
     };
   }, []);
 
@@ -111,12 +123,36 @@ const PriceChart = forwardRef<PriceChartHandle, PriceChartProps>(function PriceC
         formatter: (value: number) => formatRef.current(value),
       },
     });
-    series.setData(candles.map((candle) => ({ ...candle, time: candle.time as UTCTimestamp })));
-    volumeRef.current?.setData(
-      volumes.map((volume) => ({ ...volume, time: volume.time as UTCTimestamp })),
-    );
+    const previousCandles = previousCandlesRef.current;
+    const previousVolumes = previousVolumesRef.current;
+    const candleUpdates = isAppendOnly(previousCandles, candles);
+    if (candleUpdates) {
+      for (const candle of candles.slice(Math.max(0, previousCandles.length - 1))) {
+        series.update({ ...candle, time: candle.time as UTCTimestamp });
+      }
+    } else {
+      series.setData(candles.map((candle) => ({ ...candle, time: candle.time as UTCTimestamp })));
+    }
+
+    const volumeSeries = volumeRef.current;
+    if (volumeSeries) {
+      if (isAppendOnly(previousVolumes, volumes)) {
+        for (const volume of volumes.slice(Math.max(0, previousVolumes.length - 1))) {
+          volumeSeries.update({ ...volume, time: volume.time as UTCTimestamp });
+        }
+      } else {
+        volumeSeries.setData(
+          volumes.map((volume) => ({ ...volume, time: volume.time as UTCTimestamp })),
+        );
+      }
+    }
+    previousCandlesRef.current = candles;
+    previousVolumesRef.current = volumes;
     if (candles.length > 0 && fittedKeyRef.current !== resetKey) {
-      chart.timeScale().fitContent();
+      chart.timeScale().setVisibleLogicalRange({
+        from: candles.length - 96,
+        to: candles.length + 4,
+      });
       fittedKeyRef.current = resetKey;
     }
   }, [candles, volumes, resetKey]);
