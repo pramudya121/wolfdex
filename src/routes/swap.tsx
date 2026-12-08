@@ -110,7 +110,7 @@ function SwapPage() {
   return (
     <>
       <LivePriceTicker />
-      <div className="flex flex-col items-center min-h-[70vh] pt-8 relative">
+      <div className="relative flex min-h-[70vh] w-full flex-col items-center px-3 pt-4 sm:px-4 sm:pt-8">
         {/* Premium ambient glows — no JS, GPU-only blur */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[400px] pointer-events-none -z-10">
           <div className="absolute inset-0 rounded-full bg-wolf-pink/10 blur-3xl animate-pulse" style={{ animationDuration: '6s' }} />
