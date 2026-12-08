@@ -51,7 +51,7 @@ export default function LaunchTokenCard({
         className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wolf-pink"
       />
 
-      <div className="relative aspect-[4/3] overflow-hidden bg-wolf-dark">
+      <div className="relative aspect-[2/1] overflow-hidden bg-wolf-dark sm:aspect-[4/3]">
         <img
           src={registryLogo || FALLBACK_TOKEN_LOGO}
           alt={`${name} logo`}
@@ -70,7 +70,7 @@ export default function LaunchTokenCard({
           onClick={() => onToggleWatch(token.token)}
           aria-pressed={isWatched}
           aria-label={isWatched ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
-          className="absolute right-3 top-3 z-20 flex size-9 items-center justify-center rounded-full border border-white/15 bg-wolf-dark/80 text-white backdrop-blur-sm transition-colors hover:border-wolf-pink/70 hover:text-wolf-pink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
+          className="absolute right-3 top-3 z-20 flex size-11 items-center justify-center sm:size-9 rounded-full border border-white/15 bg-wolf-dark/80 text-white backdrop-blur-sm transition-colors hover:border-wolf-pink/70 hover:text-wolf-pink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
         >
           <Star
             className={`size-4 ${isWatched ? "fill-wolf-pink text-wolf-pink" : ""}`}
@@ -112,7 +112,7 @@ export default function LaunchTokenCard({
           </span>
         </div>
 
-        <dl className="flex justify-between gap-3 text-xs">
+        <dl className="flex justify-between gap-3 text-sm sm:text-xs">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Price</dt>
             <dd className="mt-1 truncate font-mono font-semibold">{priceText}</dd>
@@ -124,7 +124,7 @@ export default function LaunchTokenCard({
         </dl>
 
         <div className="mt-auto flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center justify-between gap-2 text-sm sm:text-xs">
             <span className="text-muted-foreground">Bonding progress</span>
             <span className="font-mono font-semibold">
               {progress === null ? "—" : `${progress.toFixed(1)}%`}
