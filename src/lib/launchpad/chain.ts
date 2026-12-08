@@ -736,6 +736,7 @@ const MAX_LIVE_TRADES = 1_000;
 export async function syncCurveTrades(
   current: CurveActivity,
   curve: string,
+  token: string,
 ): Promise<CurveActivity> {
   const provider = getReadProvider();
   const latest = await provider.getBlockNumber();
@@ -748,6 +749,18 @@ export async function syncCurveTrades(
     latest,
   );
   const fresh = await parseTradeLogs(provider, sortLogs(logs));
+  if (typeof window !== "undefined" && fresh.length > 0) {
+    const transactionHashes = [...new Set(fresh.slice(-20).map((trade) => trade.txHash))];
+    void Promise.all(
+      transactionHashes.map((transactionHash) =>
+        fetch("/api/public/launchpad-trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transactionHash, token }),
+        }).catch(() => undefined),
+      ),
+    );
+  }
   const seen = new Set(current.trades.map(tradeKey));
   const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(
     -MAX_LIVE_TRADES,

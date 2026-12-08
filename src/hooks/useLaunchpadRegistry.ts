@@ -30,7 +30,7 @@ export async function uploadTokenLogo(
   tokenAddress: string,
   signer: { getAddress(): Promise<string>; signMessage(message: string): Promise<string> },
 ): Promise<string> {
-  if (file.size > 512 * 1024) throw new Error("Logo too large (max 512 KB).");
+  if (file.size > 5 * 1024 * 1024) throw new Error("Logo too large (max 5 MB).");
   return uploadLogoWithWallet(file, signer, "token-logo-upload", tokenAddress);
 }
 

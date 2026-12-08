@@ -277,7 +277,7 @@ function SwapPage() {
                     {chartSymbols?.quote ?? chartTokens.from.symbol}
                   </h2>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    On-chain terminal chart · candles & volume
+                    On-chain terminal chart · candles &amp; volume
                   </p>
                 </div>
               </div>

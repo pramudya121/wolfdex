@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ethers } from "ethers";
 import { ERC20_ABI, PAIR_ABI } from "@/config/abis";
-import { CHAIN_CONFIG } from "@/config/contracts";
 import { getReadProvider } from "@/lib/rpc";
 import { subscribeBlocks } from "@/lib/liveBlocks";
 
@@ -9,8 +8,8 @@ import { subscribeBlocks } from "@/lib/liveBlocks";
  * Per-pair OHLC candles built from the pair's `Swap` events.
  *
  * Strategy:
- *  1. Page through the explorer's indexed on-chain Swap logs to backfill
- *     the complete pair history, saving the pagination cursor as it goes.
+ *  1. Load persisted on-chain Swap logs from Supabase and resume the shared
+ *     explorer indexer until the pair's complete history has been stored.
  *  2. Derive token0/token1 prices and aggregate swaps into interval candles.
  *  3. Catch up from the read-only RPC and subscribe to new blocks for live updates.
  *  4. Cache candles and indexing progress so chart re-opens can resume quickly.
@@ -50,7 +49,7 @@ interface CacheEntry {
 }
 
 function cacheKey(pair: string, interval: number, invert: boolean) {
-  return `wolfdex.ohlc.${pair.toLowerCase()}.${interval}.${invert ? "1" : "0"}.v4`;
+  return `wolfdex.ohlc.${pair.toLowerCase()}.${interval}.${invert ? "1" : "0"}.v6`;
 }
 
 async function getPairTokenDecimals(
@@ -262,11 +261,34 @@ function mergeCandles(base: Candle[], extra: Candle[], extraIsOlder = false): Ca
   return [...map.values()].sort((a, b) => a.t - b.t);
 }
 
+function resampleCandles(candles: Candle[], interval: number): Candle[] {
+  if (interval <= 300 || candles.length === 0) return candles;
+  const buckets = new Map<number, Candle>();
+  for (const candle of candles) {
+    const t = Math.floor(candle.t / interval) * interval;
+    const previous = buckets.get(t);
+    if (!previous) {
+      buckets.set(t, { ...candle, t });
+      continue;
+    }
+    buckets.set(t, {
+      t,
+      open: previous.open,
+      high: Math.max(previous.high, candle.high),
+      low: Math.min(previous.low, candle.low),
+      close: candle.close,
+      volume: previous.volume + candle.volume,
+    });
+  }
+  return [...buckets.values()];
+}
+
 export function usePairOHLC(
   pairAddress: string | null,
   options?: { interval?: number; invert?: boolean },
 ) {
-  const interval = options?.interval ?? 3600; // 1h candles by default
+  const requestedInterval = options?.interval ?? 3600;
+  const interval = 300;
   const invert = options?.invert ?? false;
 
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -288,27 +310,65 @@ export function usePairOHLC(
         let indexedThrough = Math.min(cached?.indexedThrough ?? head, head);
         let nextPageParams = cached?.nextPageParams ?? null;
         let historyComplete = cached?.historyComplete ?? false;
-        let merged = cached?.candles ?? [];
+        let merged: Candle[] = cached?.candles ?? [];
+
+        if (!historyComplete) {
+          type StoredPage = {
+            items?: ExplorerLog[];
+            totalCount?: number;
+            nextOffset?: number | null;
+          };
+          const readPage = async (offset: number): Promise<StoredPage> => {
+            const response = await fetch(
+              `/api/public/pair-history?pair=${encodeURIComponent(pairAddress)}&offset=${offset}`,
+            );
+            if (!response.ok) throw new Error(`Stored history request failed (${response.status})`);
+            return (await response.json()) as StoredPage;
+          };
+          const firstPage = await readPage(0);
+          const pageCount = Math.ceil(
+            (firstPage.totalCount ?? firstPage.items?.length ?? 0) / 1_000,
+          );
+          const storedPages = [firstPage];
+          for (let pageStart = 1; pageStart < pageCount; pageStart += 5) {
+            const offsets = Array.from(
+              { length: Math.min(5, pageCount - pageStart) },
+              (_, index) => (pageStart + index) * 1_000,
+            );
+            storedPages.push(...(await Promise.all(offsets.map(readPage))));
+          }
+          for (const storedPage of storedPages) {
+            const storedItems = storedPage.items ?? [];
+            if (storedItems.length === 0) continue;
+            merged = mergeCandles(
+              merged,
+              bucketize(
+                toExplorerPoints(storedItems, tokenDecimals[0], tokenDecimals[1], invert),
+                interval,
+              ),
+            );
+            setCandles(merged);
+          }
+        }
 
         while (!historyComplete) {
-          const url = new URL(`${CHAIN_CONFIG.blockExplorer}/api/v2/addresses/${pairAddress}/logs`);
-          url.searchParams.set("topic", SWAP_TOPIC);
-          for (const [key, value] of Object.entries(nextPageParams ?? {})) {
-            url.searchParams.set(key, String(value));
-          }
-          const response = await fetch(url);
+          const response = await fetch("/api/public/pair-history", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pair: pairAddress }),
+          });
           if (!response.ok) throw new Error(`Explorer history request failed (${response.status})`);
           const page = (await response.json()) as {
             items?: ExplorerLog[];
-            next_page_params?: PageCursor | null;
+            historyComplete?: boolean;
           };
           const pageCandles = bucketize(
             toExplorerPoints(page.items ?? [], tokenDecimals[0], tokenDecimals[1], invert),
             interval,
           );
           merged = mergeCandles(merged, pageCandles, true);
-          nextPageParams = page.next_page_params ?? null;
-          historyComplete = nextPageParams === null;
+          historyComplete = page.historyComplete === true;
+          nextPageParams = null;
           writeCache({
             candles: merged,
             fetchedAt: Date.now(),
@@ -487,5 +547,10 @@ export function usePairOHLC(
     });
   }, [pairAddress, interval, invert]);
 
-  return { candles, loading, error, latestBlock, refresh: () => fetchOnce(true) };
+  const visibleCandles = useMemo(
+    () => resampleCandles(candles, requestedInterval),
+    [candles, requestedInterval],
+  );
+
+  return { candles: visibleCandles, loading, error, latestBlock, refresh: () => fetchOnce(true) };
 }

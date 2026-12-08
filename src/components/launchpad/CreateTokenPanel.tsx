@@ -239,9 +239,9 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                       disabled={submitting}
                       onChange={(event) => {
                         const file = event.target.files?.[0] ?? null;
-                        if (file && file.size > 512 * 1024) {
+                        if (file && file.size > 5 * 1024 * 1024) {
                           toast.error("Logo too large", {
-                            description: "Maximum file size is 512 KB.",
+                            description: "Maximum file size is 5 MB.",
                           });
                           event.target.value = "";
                           setLogoFile(null);
@@ -252,7 +252,7 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                       className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-sky-50"
                     />
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      PNG, JPG, or WEBP · max 512 KB. You&apos;ll approve one wallet signature after
+                      PNG, JPG, or WEBP · max 5 MB. You&apos;ll approve one wallet signature after
                       the token is created.
                     </p>
                     {logoFile && (
