@@ -149,7 +149,10 @@ const PriceChart = forwardRef<PriceChartHandle, PriceChartProps>(function PriceC
     previousCandlesRef.current = candles;
     previousVolumesRef.current = volumes;
     if (candles.length > 0 && fittedKeyRef.current !== resetKey) {
-      chart.timeScale().fitContent();
+      chart.timeScale().setVisibleLogicalRange({
+        from: candles.length - 96,
+        to: candles.length + 4,
+      });
       fittedKeyRef.current = resetKey;
     }
   }, [candles, volumes, resetKey]);

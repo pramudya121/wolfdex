@@ -64,10 +64,9 @@ export function discountBps(amount: BigNumber, bps: number): BigNumber {
   return amount.mul(BPS - bps).div(BPS);
 }
 
-export function clampPercent(raw: BigNumber | null | undefined): number | null {
-  // The ABI does not document getProgress() units; it is read as a 0-100 percentage.
-  if (!raw) return null;
-  return Math.min(100, Math.max(0, Number(raw.toString())));
+export function progressBpsToPercent(raw: BigNumber | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  return Math.min(100, Math.max(0, Number(raw.toString()) / 100));
 }
 
 const toNumberOrNull = (value: unknown): number | null =>
@@ -331,7 +330,7 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
       market?.curveTotalSupply ?? identity.totalSupply,
     ),
     raisedWei: market?.raised ?? null,
-    progress: clampPercent(market?.progress),
+    progress: progressBpsToPercent(market?.progress),
     graduated: market?.graduated ?? null,
     graduationReady: market?.ready ?? null,
     trades24h: null,
@@ -464,7 +463,7 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
     realTokenReserves: reserves?.[2] ?? null,
     realEthReserves: reserves?.[3] ?? null,
     priceWei: curveState.priceWei,
-    progress: clampPercent(curveState.progress),
+    progress: progressBpsToPercent(curveState.progress),
     protocolFeeBps: toNumberOrNull(curveState.protocolFeeBps),
     creatorFeeBps: toNumberOrNull(curveState.creatorFeeBps),
     maxFeeBps: toNumberOrNull(curveState.maxFeeBps),
@@ -480,7 +479,7 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
     migration: migration
       ? {
           status: Number(migration[0]),
-          progress: clampPercent(migration[1]),
+          progress: progressBpsToPercent(migration[1]),
           ready: Boolean(migration[2]),
           isGraduated: Boolean(migration[3]),
           pairAddress: migration[4] as string,
