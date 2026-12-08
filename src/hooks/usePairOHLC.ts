@@ -53,9 +53,15 @@ function readCache(pair: string, interval: number, invert: boolean): CacheEntry 
     const raw = localStorage.getItem(cacheKey(pair, interval, invert));
     if (!raw) return null;
     const c = JSON.parse(raw) as CacheEntry;
-    if (Date.now() - c.fetchedAt > CACHE_TTL) return null;
+    if (!Array.isArray(c.candles) || !Number.isFinite(c.fetchedAt)) return null;
     return c;
   } catch { return null; }
+}
+
+function mergeSnapshots(base: Candle[], latest: Candle[]): Candle[] {
+  const byTime = new Map(base.map(candle => [candle.t, candle]));
+  for (const candle of latest) byTime.set(candle.t, candle);
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
 }
 function writeCache(c: CacheEntry) {
   if (typeof window === 'undefined') return;
@@ -176,26 +182,25 @@ export function usePairOHLC(
 
   const fetchOnce = useCallback(async (force = false) => {
     if (!pairAddress) return;
-    if (!force) {
-      const c = readCache(pairAddress, interval, invert);
-      if (c) {
-        setCandles(c.candles);
-        getReadProvider().getBlockNumber().then(setLatestBlock).catch(() => {});
-        return;
-      }
+    const cached = readCache(pairAddress, interval, invert);
+    if (cached) setCandles(cached.candles);
+    if (!force && cached && Date.now() - cached.fetchedAt <= CACHE_TTL) {
+      getReadProvider().getBlockNumber().then(setLatestBlock).catch(() => {});
+      return;
     }
     setLoading(true); setError(null);
     let retries = 0;
     const attempt = async (): Promise<boolean> => {
       try {
         const head = await getReadProvider().getBlockNumber();
-        // Fast pass: recent window first so the chart paints quickly.
+        // Paint recent candles immediately without discarding stored history.
         const fast = await buildCandles(Math.min(FAST_LOOKBACK, lookback));
         setLatestBlock(head);
-        if (!force) setCandles(fast);
-        // Full pass: extend the historical range, replacing the fast data.
+        setCandles(previous => mergeSnapshots(previous, fast));
+        // Refresh the indexed window, replacing overlapping buckets with the
+        // freshly rebuilt values while retaining older locally indexed candles.
         const full = lookback > FAST_LOOKBACK ? await buildCandles(lookback) : fast;
-        const merged = mergeCandles(fast, full);
+        const merged = mergeSnapshots(mergeSnapshots(cached?.candles ?? [], fast), full);
         setCandles(merged);
         setLatestBlock(head);
         writeCache({ candles: merged, fetchedAt: Date.now(), pair: pairAddress, interval, invert });
