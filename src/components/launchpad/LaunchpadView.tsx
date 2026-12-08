@@ -292,7 +292,7 @@ export default function LaunchpadView() {
         )}
 
         {isLoading && !tokens && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {Array.from({ length: 12 }, (_, index) => (
               <Skeleton key={index} className="aspect-[3/4]" />
             ))}
@@ -320,7 +320,7 @@ export default function LaunchpadView() {
               nativeUsd={nativeUsd}
             />
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {shown.map((token) => (
                 <LaunchTokenCard
                   key={token.token}

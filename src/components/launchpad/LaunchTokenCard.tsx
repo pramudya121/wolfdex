@@ -1,8 +1,8 @@
-import { Link } from '@tanstack/react-router';
-import { Star, TrendingDown, TrendingUp } from 'lucide-react';
-import type { LaunchTokenSummary } from '@/lib/launchpad/chain';
-import { fmtUsd, fmtUsdCompact, shortAddress, weiToUsd } from '@/lib/launchpad/format';
-import { Badge, FALLBACK_TOKEN_LOGO } from './ui';
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, Star, TrendingDown, TrendingUp } from "lucide-react";
+import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
+import { fmtUsd, fmtUsdCompact, shortAddress, weiToUsd } from "@/lib/launchpad/format";
+import { Badge, FALLBACK_TOKEN_LOGO } from "./ui";
 
 interface LaunchTokenCardProps {
   token: LaunchTokenSummary;
@@ -13,42 +13,56 @@ interface LaunchTokenCardProps {
   nativeUsd: number;
 }
 
-export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, onToggleWatch, nativeUsd }: LaunchTokenCardProps) {
-  const name = token.name ?? 'Unknown token';
-  const symbol = token.symbol ? `$${token.symbol}` : '—';
-  const status = token.graduated === null
-    ? { tone: 'neutral' as const, label: 'Status unavailable' }
-    : token.graduated
-      ? { tone: 'graduated' as const, label: 'Graduated' }
-      : token.graduationReady
-        ? { tone: 'warn' as const, label: 'Ready' }
-        : { tone: 'live' as const, label: 'Bonding' };
+export default function LaunchTokenCard({
+  token,
+  rank,
+  registryLogo,
+  isWatched,
+  onToggleWatch,
+  nativeUsd,
+}: LaunchTokenCardProps) {
+  const name = token.name ?? "Unknown token";
+  const symbol = token.symbol ? `$${token.symbol}` : "—";
+  const status =
+    token.graduated === null
+      ? { tone: "neutral" as const, label: "Status unavailable" }
+      : token.graduated
+        ? { tone: "graduated" as const, label: "Graduated" }
+        : token.graduationReady
+          ? { tone: "warn" as const, label: "Ready" }
+          : { tone: "live" as const, label: "Bonding" };
   const change = token.change24hPercent;
   const isUp = change !== null && change >= 0;
   const ChangeIcon = isUp ? TrendingUp : TrendingDown;
-  const changeLabel = change === null ? '—' : `${isUp ? '+' : ''}${change.toFixed(2)}%`;
-  const changeClass = change === null ? 'text-muted-foreground' : isUp ? 'text-emerald-400' : 'text-wolf-red';
+  const changeLabel = change === null ? "—" : `${isUp ? "+" : ""}${change.toFixed(2)}%`;
+  const changeClass =
+    change === null ? "text-muted-foreground" : isUp ? "text-emerald-400" : "text-wolf-red";
   const marketCapText = fmtUsdCompact(weiToUsd(token.marketCapWei, nativeUsd));
   const priceText = fmtUsd(weiToUsd(token.priceWei, nativeUsd));
+  const progress = token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-wolf-border/40 bg-wolf-surface/50 transition-colors hover:border-wolf-red/50 focus-within:border-wolf-red/60">
+    <article className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-wolf-border/50 bg-wolf-surface text-foreground transition-all duration-300 hover:-translate-y-1 hover:border-wolf-pink/50 hover:shadow-xl hover:shadow-wolf-pink/10 focus-within:border-wolf-pink/60">
       <Link
         to="/launchpad/$address"
         params={{ address: token.token }}
-        search={{ initialBuy: '' }}
+        search={{ initialBuy: "" }}
         aria-label={`Open ${name} (${symbol})`}
-        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
+        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wolf-pink"
       />
 
-      <div className="relative aspect-square overflow-hidden bg-wolf-surface">
+      <div className="relative aspect-[4/3] overflow-hidden bg-wolf-dark">
         <img
           src={registryLogo || FALLBACK_TOKEN_LOGO}
           alt={`${name} logo`}
           loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
-        <span className="absolute left-1.5 top-1.5 rounded bg-black/70 px-1 py-0.5 font-mono text-[10px] font-bold text-white">
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-wolf-dark/90 via-transparent to-wolf-dark/40"
+          aria-hidden="true"
+        />
+        <span className="absolute left-3 top-3 rounded-full border border-white/15 bg-wolf-dark/80 px-2.5 py-1 font-mono text-xs font-semibold text-white backdrop-blur-sm">
           #{rank}
         </span>
         <button
@@ -56,44 +70,84 @@ export default function LaunchTokenCard({ token, rank, registryLogo, isWatched, 
           onClick={() => onToggleWatch(token.token)}
           aria-pressed={isWatched}
           aria-label={isWatched ? `Remove ${name} from watchlist` : `Add ${name} to watchlist`}
-          className="absolute right-1.5 top-1.5 z-20 flex h-6 w-6 items-center justify-center rounded bg-black/70 text-white transition-colors hover:text-wolf-pink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
+          className="absolute right-3 top-3 z-20 flex size-9 items-center justify-center rounded-full border border-white/15 bg-wolf-dark/80 text-white backdrop-blur-sm transition-colors hover:border-wolf-pink/70 hover:text-wolf-pink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
         >
-          <Star className={`h-3.5 w-3.5 ${isWatched ? 'fill-wolf-pink text-wolf-pink' : ''}`} aria-hidden="true" />
+          <Star
+            className={`size-4 ${isWatched ? "fill-wolf-pink text-wolf-pink" : ""}`}
+            aria-hidden="true"
+          />
         </button>
-        <div className="absolute bottom-1.5 left-1.5">
+        <div className="absolute bottom-3 left-3">
           <Badge tone={status.tone}>{status.label}</Badge>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2.5 p-3">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-bold">{name}</h3>
-          <p className="truncate font-mono text-[11px] text-muted-foreground">{symbol}</p>
-        </div>
-
-        <div className="rounded-lg bg-background/60 px-2.5 py-2">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Market cap</p>
-          <div className="mt-0.5 flex items-end justify-between gap-2">
-            <p className="truncate font-mono text-lg font-black leading-tight">{marketCapText}</p>
-            <span className={`flex shrink-0 items-center gap-0.5 font-mono text-[11px] font-semibold ${changeClass}`}>
-              {change === null ? null : <ChangeIcon className="h-3 w-3" aria-hidden="true" />}
-              {changeLabel}
-            </span>
+      <div className="flex flex-1 flex-col gap-4 p-4">
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="truncate text-base font-bold leading-tight">{name}</h3>
+            <p className="mt-1 truncate font-mono text-xs font-medium text-muted-foreground">
+              {symbol}
+            </p>
           </div>
+          <ArrowUpRight
+            className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-wolf-pink"
+            aria-hidden="true"
+          />
         </div>
 
-        <dl className="grid grid-cols-2 gap-2 text-[11px]">
+        <div className="flex items-end justify-between gap-2 border-b border-wolf-border/40 pb-4">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Market cap</p>
+            <p className="mt-1 truncate font-mono text-xl font-bold tracking-tight">
+              {marketCapText}
+            </p>
+          </div>
+          <span
+            className={`flex shrink-0 items-center gap-1 pb-0.5 font-mono text-xs font-semibold ${changeClass}`}
+            aria-label={`24 hour change: ${changeLabel}`}
+          >
+            {change === null ? null : <ChangeIcon className="size-3.5" aria-hidden="true" />}
+            {changeLabel}
+          </span>
+        </div>
+
+        <dl className="flex justify-between gap-3 text-xs">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Price</dt>
-            <dd className="truncate font-mono">{priceText}</dd>
+            <dd className="mt-1 truncate font-mono font-semibold">{priceText}</dd>
           </div>
           <div className="min-w-0 text-right">
             <dt className="text-muted-foreground">Trades 24h</dt>
-            <dd className="font-mono">{token.trades24h ?? '—'}</dd>
+            <dd className="mt-1 font-mono font-semibold">{token.trades24h ?? "—"}</dd>
           </div>
         </dl>
 
-        <p className="mt-auto truncate font-mono text-[10px] text-muted-foreground">by {shortAddress(token.creator)}</p>
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">Bonding progress</span>
+            <span className="font-mono font-semibold">
+              {progress === null ? "—" : `${progress.toFixed(1)}%`}
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label={`${name} bonding progress`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress ?? undefined}
+            aria-valuetext={progress === null ? "Unavailable" : undefined}
+            className="h-1.5 overflow-hidden rounded-full bg-wolf-border/50"
+          >
+            {progress !== null && (
+              <div className="h-full rounded-full bg-wolf-pink" style={{ width: `${progress}%` }} />
+            )}
+          </div>
+        </div>
+        <p className="truncate border-t border-wolf-border/40 pt-3 text-xs text-muted-foreground">
+          Created by{" "}
+          <span className="font-mono text-foreground/80">{shortAddress(token.creator)}</span>
+        </p>
       </div>
     </article>
   );
