@@ -1,10 +1,12 @@
 import { openWalletModal } from '@/lib/openWallet';
 import { createFileRoute } from "@tanstack/react-router";
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import PairChart from '@/components/dex/PairChart';
+import { CONTRACTS, NATIVE_TOKEN, TOKENS } from '@/config/contracts';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { motion } from "framer-motion";
 import LivePriceTicker from "@/components/dex/LivePriceTicker";
-import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import RouteSkeleton from "@/components/dex/ui/RouteSkeleton";
 import { useDexContext } from "@/context/DexContext";
 import { useLimitOrders } from "@/hooks/useLimitOrders";
@@ -49,8 +51,45 @@ function SwapPage() {
   const limitOrders = useLimitOrders(wallet.address, wallet.signer);
   const [tab, setTab] = useState<Tab>('swap');
 
-  const initialTo = toParam ? resolve(toParam) : undefined;
-  const initialFrom = fromParam ? resolve(fromParam) : undefined;
+  const initialTo = toParam ? resolve(toParam) : TOKENS.find(token => token.symbol === 'WDEX');
+  const initialFrom = fromParam ? resolve(fromParam) : NATIVE_TOKEN;
+  const getPairAddress = dex.getPairAddress;
+  const getPairInfo = dex.getPairInfo;
+  const [chartPair, setChartPair] = useState<string | null>(null);
+  const [chartSymbols, setChartSymbols] = useState<{ base: string; quote: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const fromAddress = initialFrom?.isNative ? CONTRACTS.WETH : initialFrom?.address;
+    const toAddress = initialTo?.isNative ? CONTRACTS.WETH : initialTo?.address;
+    if (!fromAddress || !toAddress) {
+      setChartPair(null);
+      setChartSymbols(null);
+      return;
+    }
+    Promise.all([getPairAddress(fromAddress, toAddress)]).then(async ([pair]) => {
+      if (!active) return;
+      if (!pair || /^0x0{40}$/i.test(pair)) {
+        setChartPair(null);
+        setChartSymbols(null);
+        return;
+      }
+      const pairInfo = await getPairInfo(pair);
+      if (!active || !pairInfo) return;
+      const toIsToken0 = pairInfo.token0.toLowerCase() === toAddress.toLowerCase();
+      setChartSymbols({
+        base: toIsToken0 ? initialTo?.symbol ?? 'WDEX' : initialFrom?.symbol ?? 'zkLTC',
+        quote: toIsToken0 ? initialFrom?.symbol ?? 'zkLTC' : initialTo?.symbol ?? 'WDEX',
+      });
+      setChartPair(pair);
+    }).catch(() => {
+      if (active) {
+        setChartPair(null);
+        setChartSymbols(null);
+      }
+    });
+    return () => { active = false; };
+  }, [getPairAddress, getPairInfo, initialFrom?.address, initialFrom?.isNative, initialFrom?.symbol, initialTo?.address, initialTo?.isNative, initialTo?.symbol]);
 
   // Wrap swap to record into the global TX history.
   const swap: typeof dex.swap = async (from, to, amountIn, amountOut, slippagePct, deadlineMinutes, routePath) => {
@@ -78,21 +117,19 @@ function SwapPage() {
           <div className="absolute inset-x-20 top-10 bottom-10 rounded-full bg-wolf-gold/10 blur-3xl animate-pulse" style={{ animationDuration: '8s', animationDelay: '2s' }} />
         </div>
 
-        <div className="text-center mb-5 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-wolf-surface/60 border border-wolf-border/30 backdrop-blur-sm text-[11px] mb-3">
-            <span className="w-1.5 h-1.5 rounded-full bg-wolf-green animate-pulse" />
-            <span className="text-muted-foreground">Smart Routing</span>
-            <span className="text-wolf-border">·</span>
-            <span className="text-muted-foreground">Limit Orders</span>
-            <span className="text-wolf-border">·</span>
-            <span className="text-muted-foreground">MEV Protected</span>
+        <div className="flex flex-col gap-4 border-b border-wolf-border/30 pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-pink">
+              <span className="size-1.5 rounded-full bg-wolf-green" /> LitVM LiteForge · DEX
+            </div>
+            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Trade WOLFDEX</h1>
+            <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">Swap tokens at the best available route or set a limit order for your target price.</p>
           </div>
-          <h1 className="text-4xl sm:text-5xl font-black wolf-gradient-text mb-2 tracking-tight">
-            <TextGenerateEffect text="Trade with the Pack" />
-          </h1>
-          <p className="text-muted-foreground text-sm max-w-md mx-auto">
-            <TextGenerateEffect text="Instant swaps or set-and-forget limit orders." delay={0.3} />
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full border border-wolf-border/40 bg-wolf-surface/70 px-3 py-1.5 text-muted-foreground">0.3% pool fee</span>
+            <span className="rounded-full border border-wolf-border/40 bg-wolf-surface/70 px-3 py-1.5 text-muted-foreground">Smart routing</span>
+            <span className="rounded-full border border-wolf-green/20 bg-wolf-green/10 px-3 py-1.5 text-wolf-green">Network online</span>
+          </div>
         </div>
 
         {/* Tabs */}
@@ -125,8 +162,38 @@ function SwapPage() {
           ))}
         </div>
 
-        <div className="w-full max-w-[420px] relative z-10">
-          <Suspense fallback={<RouteSkeleton variant="panel" />}>
+        <div className="grid w-full max-w-[1400px] items-start gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)] xl:gap-7">
+          <section className="order-2 min-w-0 rounded-2xl border border-wolf-border/40 bg-wolf-dark/70 p-4 shadow-2xl sm:p-5 md:order-1" aria-label="Price chart">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex -space-x-2">
+                  <img src={initialTo?.logo ?? '/images/wdex-logo.png'} alt="" className="size-9 rounded-full border-2 border-wolf-dark bg-wolf-surface" />
+                  <img src={initialFrom?.logo ?? '/images/wdex-logo.png'} alt="" className="size-9 rounded-full border-2 border-wolf-dark bg-wolf-surface" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold sm:text-base">Price chart · {chartSymbols?.base ?? initialTo?.symbol ?? 'WDEX'}/{chartSymbols?.quote ?? initialFrom?.symbol ?? 'zkLTC'}</h2>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Candlestick · on-chain price history</p>
+                </div>
+              </div>
+              <span className="hidden items-center gap-1.5 rounded-full border border-wolf-green/20 bg-wolf-green/10 px-2.5 py-1 text-[10px] text-wolf-green sm:flex"><span className="size-1.5 animate-pulse rounded-full bg-wolf-green" /> LIVE</span>
+            </div>
+            {chartPair ? (
+              <PairChart pairAddress={chartPair} baseSymbol={chartSymbols?.base} quoteSymbol={chartSymbols?.quote} height={430} />
+            ) : (
+              <div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-wolf-border/20 bg-wolf-surface/30 px-6 text-center">
+                <div className="mb-3 flex size-12 items-center justify-center rounded-2xl border border-wolf-pink/20 bg-wolf-pink/10 text-wolf-pink" aria-hidden="true">↗</div>
+                <h3 className="text-sm font-semibold">Price chart will appear here</h3>
+                <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">This token pair does not have a pool yet. You can still choose another pair from the swap panel.</p>
+                <Link to="/pools" className="mt-4 rounded-xl border border-wolf-border/40 px-4 py-2 text-xs font-semibold transition-colors hover:border-wolf-pink/50 hover:text-wolf-pink">Browse pools</Link>
+              </div>
+            )}
+          </section>
+          <div className="order-1 min-w-0 md:order-2">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">Trade WDEX</h2>
+              <span className="text-[10px] text-muted-foreground">LitVM · 4441</span>
+            </div>
+            <Suspense fallback={<RouteSkeleton variant="panel" />}>
             {tab === 'swap' ? (
               <motion.div key="swap"
                 initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
@@ -186,7 +253,12 @@ function SwapPage() {
                   </div>
               </motion.div>
             )}
-          </Suspense>
+            </Suspense>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Link to="/liquidity" className="flex items-center justify-center rounded-xl border border-wolf-border/40 bg-wolf-surface/60 px-3 py-3 text-xs font-semibold transition-colors hover:border-wolf-pink/40 hover:bg-wolf-surface">Add liquidity</Link>
+              <Link to="/pools" className="flex items-center justify-center rounded-xl border border-wolf-border/40 bg-wolf-surface/60 px-3 py-3 text-xs font-semibold transition-colors hover:border-wolf-pink/40 hover:bg-wolf-surface">Browse pools</Link>
+            </div>
+          </div>
         </div>
       </div>
     </>
