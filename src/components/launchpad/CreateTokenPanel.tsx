@@ -1,25 +1,26 @@
-import { useState, type FormEvent } from 'react';
-import { ethers, type ContractReceipt } from 'ethers';
-import { useNavigate } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, ImagePlus, Rocket } from 'lucide-react';
-import { toast } from 'sonner';
-import { useDexContext } from '@/context/DexContext';
-import { CHAIN_CONFIG } from '@/config/contracts';
-import { useCustomTokens } from '@/hooks/useCustomTokens';
-import { registerToken } from '@/hooks/useLaunchpadRegistry';
-import { useFactoryInfo } from '@/hooks/useLaunchpad';
-import { factoryAt, fetchTokenMeta, findTokenCreated } from '@/lib/launchpad/chain';
-import { sendLaunchpadTx } from '@/lib/launchpad/tx';
-import { fmtEth } from '@/lib/launchpad/format';
-import { decodeRpcError } from '@/lib/rpc';
-import LaunchPreview from './LaunchPreview';
-import { FALLBACK_TOKEN_LOGO, Notice, inputClass, secondaryButtonClass } from './ui';
+import { useState, type FormEvent } from "react";
+import { ethers, type ContractReceipt } from "ethers";
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronLeft, ChevronRight, ImagePlus, Rocket } from "lucide-react";
+import { toast } from "sonner";
+import { useDexContext } from "@/context/DexContext";
+import { CHAIN_CONFIG } from "@/config/contracts";
+import { useCustomTokens } from "@/hooks/useCustomTokens";
+import { registerToken } from "@/hooks/useLaunchpadRegistry";
+import { uploadLogoWithWallet } from "@/lib/logoUpload";
+import { useFactoryInfo } from "@/hooks/useLaunchpad";
+import { factoryAt, fetchTokenMeta, findTokenCreated } from "@/lib/launchpad/chain";
+import { sendLaunchpadTx } from "@/lib/launchpad/tx";
+import { fmtEth } from "@/lib/launchpad/format";
+import { decodeRpcError } from "@/lib/rpc";
+import LaunchPreview from "./LaunchPreview";
+import { FALLBACK_TOKEN_LOGO, Notice, inputClass, secondaryButtonClass } from "./ui";
 
 const STEPS = [
-  { title: 'Basic info', detail: 'Identity of your token' },
-  { title: 'Tokenomics', detail: 'Contract settings' },
-  { title: 'Advanced', detail: 'Initial purchase' },
-  { title: 'Review & deploy', detail: 'Final check before deploy' },
+  { title: "Basic info", detail: "Identity of your token" },
+  { title: "Tokenomics", detail: "Contract settings" },
+  { title: "Advanced", detail: "Initial purchase" },
+  { title: "Review & deploy", detail: "Final check before deploy" },
 ];
 
 export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => void }) {
@@ -28,27 +29,37 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
   const { addToken } = useCustomTokens();
   const { data: factory, mutate: refreshFactory } = useFactoryInfo();
   const [step, setStep] = useState(0);
-  const [name, setName] = useState('');
-  const [symbol, setSymbol] = useState('');
-  const [initialBuy, setInitialBuy] = useState('');
+  const [name, setName] = useState("");
+  const [symbol, setSymbol] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [initialBuy, setInitialBuy] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmedHash, setConfirmedHash] = useState<string | null>(null);
   const cleanName = name.trim();
   const cleanSymbol = symbol.trim().toUpperCase();
 
   const validateDetails = () => {
-    if (cleanName.length < 2 || cleanName.length > 32) return 'Token name must contain 2–32 characters.';
-    if (cleanSymbol.length < 2 || cleanSymbol.length > 11 || !/^[A-Z0-9]+$/.test(cleanSymbol)) return 'Symbol must contain 2–11 letters or numbers.';
+    if (cleanName.length < 2 || cleanName.length > 32)
+      return "Token name must contain 2–32 characters.";
+    if (cleanSymbol.length < 2 || cleanSymbol.length > 11 || !/^[A-Z0-9]+$/.test(cleanSymbol))
+      return "Symbol must contain 2–11 letters or numbers.";
     return null;
   };
   const validateBuy = () => {
     if (!initialBuy.trim()) return null;
-    if (!/^\d+(?:\.\d{1,18})?$/.test(initialBuy.trim()) || ethers.utils.parseEther(initialBuy.trim()).isZero()) return 'Enter a positive initial buy with up to 18 decimal places.';
+    if (
+      !/^\d+(?:\.\d{1,18})?$/.test(initialBuy.trim()) ||
+      ethers.utils.parseEther(initialBuy.trim()).isZero()
+    )
+      return "Enter a positive initial buy with up to 18 decimal places.";
     return null;
   };
   const next = () => {
     const error = step === 0 ? validateDetails() : step === 2 ? validateBuy() : null;
-    if (error) { toast.error(error); return; }
+    if (error) {
+      toast.error(error);
+      return;
+    }
     setStep((current) => Math.min(current + 1, 3));
   };
 
@@ -56,67 +67,379 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
     event.preventDefault();
     if (step !== 3 || submitting || confirmedHash) return;
     const error = validateDetails() || validateBuy();
-    if (error) { toast.error(error); return; }
+    if (error) {
+      toast.error(error);
+      return;
+    }
     const signer = wallet.signer;
-    if (!signer) { setShowWalletModal(true); return; }
-    if (factory?.creationFee == null) { toast.error('Creation fee is unavailable. Try again when the network is reachable.'); return; }
+    if (!signer) {
+      setShowWalletModal(true);
+      return;
+    }
+    if (factory?.creationFee == null) {
+      toast.error("Creation fee is unavailable. Try again when the network is reachable.");
+      return;
+    }
     setSubmitting(true);
     let transactionHash: string | undefined;
     try {
       const network = await signer.provider?.getNetwork();
-      if (!network || network.chainId !== CHAIN_CONFIG.chainId) throw new Error(`Switch your wallet to ${CHAIN_CONFIG.chainName} before launching.`);
+      if (!network || network.chainId !== CHAIN_CONFIG.chainId)
+        throw new Error(`Switch your wallet to ${CHAIN_CONFIG.chainName} before launching.`);
       const fee = await factoryAt(signer).creationFee();
       if (!fee.eq(factory.creationFee)) {
         await refreshFactory();
-        toast.error('Creation fee changed', { description: 'Review the updated fee before launching.' });
+        toast.error("Creation fee changed", {
+          description: "Review the updated fee before launching.",
+        });
         return;
       }
-      const receipt = await sendLaunchpadTx<ContractReceipt>('Create token', () => factoryAt(signer).createToken(cleanName, cleanSymbol, { value: fee }));
+      const receipt = await sendLaunchpadTx<ContractReceipt>("Create token", () =>
+        factoryAt(signer).createToken(cleanName, cleanSymbol, { value: fee }),
+      );
       if (!receipt) return;
       transactionHash = receipt.transactionHash;
       setConfirmedHash(transactionHash);
       const created = findTokenCreated(receipt.logs);
-      if (!created) throw new Error('The confirmed transaction did not include a recognizable TokenCreated event.');
+      if (!created)
+        throw new Error(
+          "The confirmed transaction did not include a recognizable TokenCreated event.",
+        );
       const token = ethers.utils.getAddress(created.token);
       const meta = await fetchTokenMeta(token).catch(() => null);
       const displayName = meta?.name ?? cleanName;
       const displaySymbol = meta?.symbol ?? cleanSymbol;
-      try {
-        await registerToken({ address: token, name: displayName, symbol: displaySymbol, decimals: meta?.decimals ?? 18, logo_url: null, creator: wallet.address });
-      } catch {
-        toast.warning('Token created, but registry update failed. The on-chain token remains available.');
+      let logoUrl: string | null = null;
+      let logoUploadFailed = false;
+      if (logoFile) {
+        try {
+          logoUrl = await uploadLogoWithWallet(logoFile, signer, "token-logo-upload", token);
+        } catch {
+          logoUploadFailed = true;
+        }
       }
-      addToken({ address: token, symbol: displaySymbol, name: displayName, decimals: meta?.decimals ?? 18, logo: FALLBACK_TOKEN_LOGO });
+      try {
+        await registerToken(transactionHash, logoUrl);
+      } catch {
+        toast.warning(
+          "Token created, but registry update failed. The on-chain token remains available.",
+        );
+      }
+      addToken({
+        address: token,
+        symbol: displaySymbol,
+        name: displayName,
+        decimals: meta?.decimals ?? 18,
+        logo: logoUrl || FALLBACK_TOKEN_LOGO,
+      });
       onLaunched?.();
-      toast.success('Token created', { description: initialBuy.trim() ? 'Review and confirm the optional initial purchase on the token page.' : `${displaySymbol} was created on the bonding curve.` });
-      void navigate({ to: '/launchpad/$address', params: { address: token }, search: { initialBuy: initialBuy.trim() } });
+      toast.success("Token created", {
+        description: initialBuy.trim()
+          ? "Review and confirm the optional initial purchase on the token page."
+          : `${displaySymbol} was created on the bonding curve.`,
+      });
+      if (logoUploadFailed)
+        toast.warning(
+          "Token created, but its logo was not uploaded. You can still use the default logo.",
+        );
+      void navigate({
+        to: "/launchpad/$address",
+        params: { address: token },
+        search: { initialBuy: initialBuy.trim() },
+      });
     } catch (launchError) {
       if (transactionHash) {
-        toast.warning('Token creation confirmed, but follow-up processing failed', { duration: Infinity, description: 'Do not launch again. Check the confirmed transaction in the explorer.', action: { label: 'View TX', onClick: () => window.open(`${CHAIN_CONFIG.blockExplorer}/tx/${transactionHash}`, '_blank', 'noopener,noreferrer') } });
-      } else toast.error('Launch failed', { description: decodeRpcError(launchError) });
-    } finally { setSubmitting(false); }
+        toast.warning("Token creation confirmed, but follow-up processing failed", {
+          duration: Infinity,
+          description: "Do not launch again. Check the confirmed transaction in the explorer.",
+          action: {
+            label: "View TX",
+            onClick: () =>
+              window.open(
+                `${CHAIN_CONFIG.blockExplorer}/tx/${transactionHash}`,
+                "_blank",
+                "noopener,noreferrer",
+              ),
+          },
+        });
+      } else toast.error("Launch failed", { description: decodeRpcError(launchError) });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div><h1 className="flex items-center gap-2 text-balance text-3xl font-black"><Rocket className="size-6 text-sky-400" aria-hidden="true" />Launch a Token</h1><p className="mt-2 text-sm text-muted-foreground">Four steps to launch your token on {CHAIN_CONFIG.chainName}.</p></div>
-        <div className="flex gap-2 text-right text-sm"><div className="rounded-xl border border-wolf-border/50 bg-wolf-surface/60 px-4 py-2"><span className="block text-xs text-muted-foreground">Balance</span><span>{wallet.isConnected ? `${Number(wallet.balance).toFixed(4)} ${CHAIN_CONFIG.symbol}` : '—'}</span></div><div className="rounded-xl border border-sky-600/40 bg-wolf-surface/60 px-4 py-2"><span className="block text-xs text-muted-foreground">Creation fee</span><span className="font-semibold text-sky-400">{factory?.creationFee != null ? fmtEth(factory.creationFee) : 'Unavailable'}</span></div></div>
+        <div>
+          <h1 className="flex items-center gap-2 text-balance text-3xl font-black">
+            <Rocket className="size-6 text-sky-400" aria-hidden="true" />
+            Launch a Token
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Four steps to launch your token on {CHAIN_CONFIG.chainName}.
+          </p>
+        </div>
+        <div className="flex gap-2 text-right text-sm">
+          <div className="rounded-xl border border-wolf-border/50 bg-wolf-surface/60 px-4 py-2">
+            <span className="block text-xs text-muted-foreground">Balance</span>
+            <span>
+              {wallet.isConnected
+                ? `${Number(wallet.balance).toFixed(4)} ${CHAIN_CONFIG.symbol}`
+                : "—"}
+            </span>
+          </div>
+          <div className="rounded-xl border border-sky-600/40 bg-wolf-surface/60 px-4 py-2">
+            <span className="block text-xs text-muted-foreground">Creation fee</span>
+            <span className="font-semibold text-sky-400">
+              {factory?.creationFee != null ? fmtEth(factory.creationFee) : "Unavailable"}
+            </span>
+          </div>
+        </div>
       </header>
-      <ol className="my-8 grid grid-cols-4 gap-2 border-b border-wolf-border/50" aria-label="Launch progress">
-        {STEPS.map((item, index) => <li key={item.title} aria-current={step === index ? 'step' : undefined} className={`border-b-2 pb-3 text-center ${step === index ? 'border-sky-500 text-foreground' : 'border-transparent text-muted-foreground'}`}><span className={`mx-auto mb-2 flex size-8 items-center justify-center rounded-full border text-xs font-bold ${step === index ? 'border-sky-500 bg-sky-600 text-sky-50' : 'border-wolf-border bg-wolf-surface'}`}>{index + 1}</span><span className="block text-xs font-semibold sm:text-sm">{item.title}</span><span className="mt-1 hidden text-xs sm:block">{item.detail}</span></li>)}
+      <ol
+        className="my-8 grid grid-cols-4 gap-2 border-b border-wolf-border/50"
+        aria-label="Launch progress"
+      >
+        {STEPS.map((item, index) => (
+          <li
+            key={item.title}
+            aria-current={step === index ? "step" : undefined}
+            className={`border-b-2 pb-3 text-center ${step === index ? "border-sky-500 text-foreground" : "border-transparent text-muted-foreground"}`}
+          >
+            <span
+              className={`mx-auto mb-2 flex size-8 items-center justify-center rounded-full border text-xs font-bold ${step === index ? "border-sky-500 bg-sky-600 text-sky-50" : "border-wolf-border bg-wolf-surface"}`}
+            >
+              {index + 1}
+            </span>
+            <span className="block text-xs font-semibold sm:text-sm">{item.title}</span>
+            <span className="mt-1 hidden text-xs sm:block">{item.detail}</span>
+          </li>
+        ))}
       </ol>
       <div className="grid items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(220px,0.85fr)]">
-        <form onSubmit={handleSubmit} className="rounded-2xl border border-wolf-border/50 bg-wolf-surface p-5 text-foreground sm:p-6" noValidate>
-          {step === 0 && <div className="flex flex-col gap-5">
-            <div><p className="text-sm font-semibold">Token logo</p><div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-wolf-border/70 bg-background/50 p-4 text-muted-foreground"><ImagePlus className="size-8 shrink-0 text-sky-400" aria-hidden="true" /><div><p className="text-sm font-semibold text-foreground">Logo upload unavailable</p><p className="text-xs leading-relaxed">Secure logo upload is not configured yet. The default logo will be used.</p></div></div></div>
-            <div className="grid gap-4 sm:grid-cols-2"><div><label htmlFor="launch-name" className="text-sm font-semibold">Token name *</label><input id="launch-name" maxLength={32} value={name} onChange={(event) => setName(event.target.value)} placeholder="Litecoin Virtual Machine Token" disabled={submitting} className={inputClass} /><p className="mt-1 text-xs text-muted-foreground">2–32 characters · {name.length}/32</p></div><div><label htmlFor="launch-symbol" className="text-sm font-semibold">Symbol (ticker) *</label><input id="launch-symbol" maxLength={11} value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} placeholder="LVM" disabled={submitting} className={inputClass} /><p className="mt-1 text-xs text-muted-foreground">2–11 letters or numbers · {symbol.length}/11</p></div></div>
-            <div><label htmlFor="launch-description" className="text-sm font-semibold">Description</label><textarea id="launch-description" disabled placeholder="Description is not supported by the current contract or registry." className={`${inputClass} min-h-24 resize-y`} /><p className="mt-1 text-xs text-muted-foreground">Descriptions cannot currently be saved.</p></div>
-          </div>}
-          {step === 1 && <div className="flex flex-col gap-4"><div><h2 className="text-xl font-bold">Tokenomics</h2><p className="mt-1 text-sm text-muted-foreground">Supply and bonding curve parameters are determined by the deployed contracts.</p></div><Notice>These values cannot be customized through the factory&apos;s createToken function. The actual token supply and curve data will be available after deployment.</Notice></div>}
-          {step === 2 && <div className="flex flex-col gap-4"><div><h2 className="text-xl font-bold">Advanced</h2><p className="mt-1 text-sm text-muted-foreground">Optionally prepare an initial purchase after deployment.</p></div><div><label htmlFor="launch-initial-buy" className="text-sm font-semibold">Initial buy ({CHAIN_CONFIG.symbol})</label><input id="launch-initial-buy" inputMode="decimal" value={initialBuy} onChange={(event) => setInitialBuy(event.target.value.replace(/,/g, '.'))} placeholder="0.0" disabled={submitting} className={inputClass} /><p className="mt-1 text-xs text-muted-foreground">Optional. This is a separate transaction; review the quote on the token page.</p></div><Notice>Social links and protection settings are not configurable through the factory&apos;s token creation function.</Notice></div>}
-          {step === 3 && <div className="flex flex-col gap-4"><div><h2 className="text-xl font-bold">Review &amp; deploy</h2><p className="mt-1 text-sm text-muted-foreground">Review your token before confirming in your wallet.</p></div><dl className="grid gap-3 rounded-xl bg-background/50 p-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Name</dt><dd className="break-all font-semibold">{cleanName}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Symbol</dt><dd className="font-semibold">{cleanSymbol}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Creation fee</dt><dd className="font-semibold">{factory?.creationFee != null ? fmtEth(factory.creationFee) : 'Unavailable'}</dd></div><div className="flex justify-between gap-4"><dt className="text-muted-foreground">Initial buy</dt><dd className="font-semibold">{initialBuy.trim() ? `${initialBuy.trim()} ${CHAIN_CONFIG.symbol}` : 'None'}</dd></div></dl><Notice>Gas fees are additional. The creation fee is checked again before confirmation. An initial buy requires a separate transaction.</Notice>{confirmedHash && <Notice tone="warn">Creation was confirmed. Do not submit again. <a className="underline" href={`${CHAIN_CONFIG.blockExplorer}/tx/${confirmedHash}`} target="_blank" rel="noopener noreferrer">View transaction</a>.</Notice>}</div>}
-          <div className="mt-6 flex items-center justify-between gap-3 border-t border-wolf-border/40 pt-5"><button type="button" disabled={step === 0 || submitting || !!confirmedHash} onClick={() => setStep((current) => current - 1)} className={`${secondaryButtonClass} inline-flex items-center gap-1`}><ChevronLeft className="size-4" /> Back</button><span className="text-xs text-muted-foreground">{step + 1} of 4</span>{step < 3 ? <button key="next" type="button" onClick={next} className={`${secondaryButtonClass} inline-flex items-center gap-1`}>Next <ChevronRight className="size-4" /></button> : <button key="submit" type="submit" disabled={submitting || !!confirmedHash} className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-sky-50 disabled:opacity-50">{submitting ? 'Launching…' : wallet.isConnected ? 'Launch token' : 'Connect wallet'}</button>}</div>
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-2xl border border-wolf-border/50 bg-wolf-surface p-5 text-foreground sm:p-6"
+          noValidate
+        >
+          {step === 0 && (
+            <div className="flex flex-col gap-5">
+              <div>
+                <label htmlFor="launch-logo" className="text-sm font-semibold">
+                  Token logo (optional)
+                </label>
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-dashed border-wolf-border/70 bg-background/50 p-4">
+                  <ImagePlus className="size-8 shrink-0 text-sky-400" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <input
+                      id="launch-logo"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      disabled={submitting}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        if (file && file.size > 512 * 1024) {
+                          toast.error("Logo too large", {
+                            description: "Maximum file size is 512 KB.",
+                          });
+                          event.target.value = "";
+                          setLogoFile(null);
+                          return;
+                        }
+                        setLogoFile(file);
+                      }}
+                      className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-sky-50"
+                    />
+                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                      PNG, JPG, or WEBP · max 512 KB. You&apos;ll approve one wallet signature after
+                      the token is created.
+                    </p>
+                    {logoFile && (
+                      <p className="mt-1 truncate text-xs text-foreground">
+                        Selected: {logoFile.name}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="launch-name" className="text-sm font-semibold">
+                    Token name *
+                  </label>
+                  <input
+                    id="launch-name"
+                    maxLength={32}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Litecoin Virtual Machine Token"
+                    disabled={submitting}
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    2–32 characters · {name.length}/32
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="launch-symbol" className="text-sm font-semibold">
+                    Symbol (ticker) *
+                  </label>
+                  <input
+                    id="launch-symbol"
+                    maxLength={11}
+                    value={symbol}
+                    onChange={(event) => setSymbol(event.target.value.toUpperCase())}
+                    placeholder="LVM"
+                    disabled={submitting}
+                    className={inputClass}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    2–11 letters or numbers · {symbol.length}/11
+                  </p>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="launch-description" className="text-sm font-semibold">
+                  Description
+                </label>
+                <textarea
+                  id="launch-description"
+                  disabled
+                  placeholder="Description is not supported by the current contract or registry."
+                  className={`${inputClass} min-h-24 resize-y`}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Descriptions cannot currently be saved.
+                </p>
+              </div>
+            </div>
+          )}
+          {step === 1 && (
+            <div className="flex flex-col gap-4">
+              <div>
+                <h2 className="text-xl font-bold">Tokenomics</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Supply and bonding curve parameters are determined by the deployed contracts.
+                </p>
+              </div>
+              <Notice>
+                These values cannot be customized through the factory&apos;s createToken function.
+                The actual token supply and curve data will be available after deployment.
+              </Notice>
+            </div>
+          )}
+          {step === 2 && (
+            <div className="flex flex-col gap-4">
+              <div>
+                <h2 className="text-xl font-bold">Advanced</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Optionally prepare an initial purchase after deployment.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="launch-initial-buy" className="text-sm font-semibold">
+                  Initial buy ({CHAIN_CONFIG.symbol})
+                </label>
+                <input
+                  id="launch-initial-buy"
+                  inputMode="decimal"
+                  value={initialBuy}
+                  onChange={(event) => setInitialBuy(event.target.value.replace(/,/g, "."))}
+                  placeholder="0.0"
+                  disabled={submitting}
+                  className={inputClass}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Optional. This is a separate transaction; review the quote on the token page.
+                </p>
+              </div>
+              <Notice>
+                Social links and protection settings are not configurable through the factory&apos;s
+                token creation function.
+              </Notice>
+            </div>
+          )}
+          {step === 3 && (
+            <div className="flex flex-col gap-4">
+              <div>
+                <h2 className="text-xl font-bold">Review &amp; deploy</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Review your token before confirming in your wallet.
+                </p>
+              </div>
+              <dl className="grid gap-3 rounded-xl bg-background/50 p-4 text-sm">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Name</dt>
+                  <dd className="break-all font-semibold">{cleanName}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Symbol</dt>
+                  <dd className="font-semibold">{cleanSymbol}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Creation fee</dt>
+                  <dd className="font-semibold">
+                    {factory?.creationFee != null ? fmtEth(factory.creationFee) : "Unavailable"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Initial buy</dt>
+                  <dd className="font-semibold">
+                    {initialBuy.trim() ? `${initialBuy.trim()} ${CHAIN_CONFIG.symbol}` : "None"}
+                  </dd>
+                </div>
+              </dl>
+              <Notice>
+                Gas fees are additional. The creation fee is checked again before confirmation. An
+                initial buy requires a separate transaction.
+              </Notice>
+              {confirmedHash && (
+                <Notice tone="warn">
+                  Creation was confirmed. Do not submit again.{" "}
+                  <a
+                    className="underline"
+                    href={`${CHAIN_CONFIG.blockExplorer}/tx/${confirmedHash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View transaction
+                  </a>
+                  .
+                </Notice>
+              )}
+            </div>
+          )}
+          <div className="mt-6 flex items-center justify-between gap-3 border-t border-wolf-border/40 pt-5">
+            <button
+              type="button"
+              disabled={step === 0 || submitting || !!confirmedHash}
+              onClick={() => setStep((current) => current - 1)}
+              className={`${secondaryButtonClass} inline-flex items-center gap-1`}
+            >
+              <ChevronLeft className="size-4" /> Back
+            </button>
+            <span className="text-xs text-muted-foreground">{step + 1} of 4</span>
+            {step < 3 ? (
+              <button
+                key="next"
+                type="button"
+                onClick={next}
+                className={`${secondaryButtonClass} inline-flex items-center gap-1`}
+              >
+                Next <ChevronRight className="size-4" />
+              </button>
+            ) : (
+              <button
+                key="submit"
+                type="submit"
+                disabled={submitting || !!confirmedHash}
+                className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-sky-50 disabled:opacity-50"
+              >
+                {submitting ? "Launching…" : wallet.isConnected ? "Launch token" : "Connect wallet"}
+              </button>
+            )}
+          </div>
         </form>
         <LaunchPreview name={name} symbol={symbol} />
       </div>

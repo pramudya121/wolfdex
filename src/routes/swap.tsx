@@ -57,14 +57,17 @@ function SwapPage() {
   const getPairInfo = dex.getPairInfo;
   const [chartPair, setChartPair] = useState<string | null>(null);
   const [chartSymbols, setChartSymbols] = useState<{ base: string; quote: string } | null>(null);
+  const [chartLoading, setChartLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
+    setChartLoading(true);
     const fromAddress = initialFrom?.isNative ? CONTRACTS.WETH : initialFrom?.address;
     const toAddress = initialTo?.isNative ? CONTRACTS.WETH : initialTo?.address;
     if (!fromAddress || !toAddress) {
       setChartPair(null);
       setChartSymbols(null);
+      setChartLoading(false);
       return;
     }
     Promise.all([getPairAddress(fromAddress, toAddress)]).then(async ([pair]) => {
@@ -72,20 +75,29 @@ function SwapPage() {
       if (!pair || /^0x0{40}$/i.test(pair)) {
         setChartPair(null);
         setChartSymbols(null);
+        setChartLoading(false);
         return;
       }
       const pairInfo = await getPairInfo(pair);
-      if (!active || !pairInfo) return;
+      if (!active) return;
+      if (!pairInfo) {
+        setChartPair(null);
+        setChartSymbols(null);
+        setChartLoading(false);
+        return;
+      }
       const toIsToken0 = pairInfo.token0.toLowerCase() === toAddress.toLowerCase();
       setChartSymbols({
         base: toIsToken0 ? initialTo?.symbol ?? 'WDEX' : initialFrom?.symbol ?? 'zkLTC',
         quote: toIsToken0 ? initialFrom?.symbol ?? 'zkLTC' : initialTo?.symbol ?? 'WDEX',
       });
       setChartPair(pair);
+      setChartLoading(false);
     }).catch(() => {
       if (active) {
         setChartPair(null);
         setChartSymbols(null);
+        setChartLoading(false);
       }
     });
     return () => { active = false; };
@@ -163,7 +175,7 @@ function SwapPage() {
         </div>
 
         <div className="grid w-full max-w-[1400px] items-start gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(300px,0.9fr)] xl:gap-7">
-          <section className="order-2 min-w-0 rounded-2xl border border-wolf-border/40 bg-wolf-dark/70 p-4 shadow-2xl sm:p-5 md:order-1" aria-label="Price chart">
+          <section className="order-1 min-w-0 rounded-2xl border border-wolf-border/40 bg-wolf-dark/70 p-4 shadow-2xl sm:p-5 md:order-1" aria-label="Price chart">
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="flex -space-x-2">
@@ -177,7 +189,13 @@ function SwapPage() {
               </div>
               <span className="hidden items-center gap-1.5 rounded-full border border-wolf-green/20 bg-wolf-green/10 px-2.5 py-1 text-[10px] text-wolf-green sm:flex"><span className="size-1.5 animate-pulse rounded-full bg-wolf-green" /> LIVE</span>
             </div>
-            {chartPair ? (
+            {chartLoading ? (
+              <div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-wolf-border/20 bg-wolf-surface/30 px-6 text-center">
+                <div className="mb-3 size-5 animate-spin rounded-full border-2 border-wolf-border border-t-wolf-pink" aria-hidden="true" />
+                <p className="text-sm font-semibold">Finding pool and loading price chart…</p>
+                <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">Checking on-chain pair data. This can take a moment.</p>
+              </div>
+            ) : chartPair ? (
               <PairChart pairAddress={chartPair} baseSymbol={chartSymbols?.base} quoteSymbol={chartSymbols?.quote} height={430} />
             ) : (
               <div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-wolf-border/20 bg-wolf-surface/30 px-6 text-center">
@@ -188,7 +206,7 @@ function SwapPage() {
               </div>
             )}
           </section>
-          <div className="order-1 min-w-0 md:order-2">
+          <div className="order-2 min-w-0 md:order-2">
             <div className="mb-2 flex items-center justify-between px-1">
               <h2 className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">Trade WDEX</h2>
               <span className="text-[10px] text-muted-foreground">LitVM · 4441</span>

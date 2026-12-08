@@ -30,6 +30,8 @@ import { Route as LaunchpadAddressRouteImport } from './routes/launchpad_.$addre
 import { Route as LaunchpadControlsRouteImport } from './routes/launchpad_.controls'
 import { Route as LaunchpadCreateRouteImport } from './routes/launchpad_.create'
 import { Route as TokenAddressRouteImport } from './routes/token.$address'
+import { Route as ApiPublicLaunchpadTokenRouteImport } from './routes/api/public/launchpad-token'
+import { Route as ApiPublicTokenLogoRouteImport } from './routes/api/public/token-logo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -136,6 +138,16 @@ const TokenAddressRoute = TokenAddressRouteImport.update({
   path: '/token/$address',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicLaunchpadTokenRoute = ApiPublicLaunchpadTokenRouteImport.update({
+  id: '/api/public/launchpad-token',
+  path: '/api/public/launchpad-token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicTokenLogoRoute = ApiPublicTokenLogoRouteImport.update({
+  id: '/api/public/token-logo',
+  path: '/api/public/token-logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -159,6 +171,8 @@ export interface FileRoutesByFullPath {
   '/launchpad/controls': typeof LaunchpadControlsRoute
   '/launchpad/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
+  '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
+  '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -182,6 +196,8 @@ export interface FileRoutesByTo {
   '/launchpad/controls': typeof LaunchpadControlsRoute
   '/launchpad/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
+  '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
+  '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -206,6 +222,8 @@ export interface FileRoutesById {
   '/launchpad_/controls': typeof LaunchpadControlsRoute
   '/launchpad_/create': typeof LaunchpadCreateRoute
   '/token/$address': typeof TokenAddressRoute
+  '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
+  '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -231,6 +249,8 @@ export interface FileRouteTypes {
     | '/launchpad/controls'
     | '/launchpad/create'
     | '/token/$address'
+    | '/api/public/launchpad-token'
+    | '/api/public/token-logo'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -254,6 +274,8 @@ export interface FileRouteTypes {
     | '/launchpad/controls'
     | '/launchpad/create'
     | '/token/$address'
+    | '/api/public/launchpad-token'
+    | '/api/public/token-logo'
   id:
     | '__root__'
     | '/'
@@ -277,6 +299,8 @@ export interface FileRouteTypes {
     | '/launchpad_/controls'
     | '/launchpad_/create'
     | '/token/$address'
+    | '/api/public/launchpad-token'
+    | '/api/public/token-logo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -300,6 +324,8 @@ export interface RootRouteChildren {
   LaunchpadControlsRoute: typeof LaunchpadControlsRoute
   LaunchpadCreateRoute: typeof LaunchpadCreateRoute
   TokenAddressRoute: typeof TokenAddressRoute
+  ApiPublicLaunchpadTokenRoute: typeof ApiPublicLaunchpadTokenRoute
+  ApiPublicTokenLogoRoute: typeof ApiPublicTokenLogoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -451,6 +477,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TokenAddressRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/launchpad-token': {
+      id: '/api/public/launchpad-token'
+      path: '/api/public/launchpad-token'
+      fullPath: '/api/public/launchpad-token'
+      preLoaderRoute: typeof ApiPublicLaunchpadTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/token-logo': {
+      id: '/api/public/token-logo'
+      path: '/api/public/token-logo'
+      fullPath: '/api/public/token-logo'
+      preLoaderRoute: typeof ApiPublicTokenLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -486,6 +526,8 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchpadControlsRoute: LaunchpadControlsRoute,
   LaunchpadCreateRoute: LaunchpadCreateRoute,
   TokenAddressRoute: TokenAddressRoute,
+  ApiPublicLaunchpadTokenRoute: ApiPublicLaunchpadTokenRoute,
+  ApiPublicTokenLogoRoute: ApiPublicTokenLogoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

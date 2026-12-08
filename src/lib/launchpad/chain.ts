@@ -1,5 +1,5 @@
-import { ethers, type BigNumber } from 'ethers';
-import { CONTRACTS } from '@/config/contracts';
+import { ethers, type BigNumber } from "ethers";
+import { CONTRACTS } from "@/config/contracts";
 import {
   ANTI_BOT_MANAGER_ABI,
   BONDING_CURVE_ABI,
@@ -8,15 +8,15 @@ import {
   LAUNCHPAD_FACTORY_ABI,
   LP_LOCKER_ABI,
   REFERRAL_SYSTEM_ABI,
-} from '@/config/launchpadAbis';
-import { getReadProvider } from '@/lib/rpc';
+} from "@/config/launchpadAbis";
+import { getReadProvider } from "@/lib/rpc";
 
 export const BPS = 10_000;
 const MARKET_PAGE_SIZE = 30;
 const { AddressZero } = ethers.constants;
-const OWNABLE_ABI = ['function owner() view returns (address)'];
+const OWNABLE_ABI = ["function owner() view returns (address)"];
 
-export type TradeSide = 'buy' | 'sell';
+export type TradeSide = "buy" | "sell";
 type Runner = ethers.Signer | ethers.providers.Provider;
 type Settled<T extends Record<string, Promise<unknown>>> = { [K in keyof T]: Awaited<T[K]> | null };
 
@@ -29,7 +29,9 @@ async function safe<T>(request: Promise<T>): Promise<T | null> {
 }
 
 /** Resolves every request independently so one reverting view call does not blank the whole panel. */
-export async function settleAll<T extends Record<string, Promise<unknown>>>(requests: T): Promise<Settled<T>> {
+export async function settleAll<T extends Record<string, Promise<unknown>>>(
+  requests: T,
+): Promise<Settled<T>> {
   const keys = Object.keys(requests) as Array<keyof T & string>;
   const values = await Promise.all(keys.map((key) => safe(requests[key])));
   return Object.fromEntries(keys.map((key, index) => [key, values[index]])) as Settled<T>;
@@ -39,15 +41,23 @@ export function contractAt(address: string, abi: ethers.ContractInterface, runne
   return new ethers.Contract(address, abi, runner ?? getReadProvider());
 }
 
-export const factoryAt = (runner?: Runner) => contractAt(CONTRACTS.LAUNCHPAD_FACTORY, LAUNCHPAD_FACTORY_ABI, runner);
-export const curveAt = (address: string, runner?: Runner) => contractAt(address, BONDING_CURVE_ABI, runner);
-export const tokenAt = (address: string, runner?: Runner) => contractAt(address, LAUNCH_TOKEN_ABI, runner);
-export const antiBotAt = (runner?: Runner) => contractAt(CONTRACTS.ANTI_BOT_MANAGER, ANTI_BOT_MANAGER_ABI, runner);
-export const feeManagerAt = (runner?: Runner) => contractAt(CONTRACTS.FEE_MANAGER, FEE_MANAGER_ABI, runner);
-export const referralAt = (runner?: Runner) => contractAt(CONTRACTS.REFERRAL_SYSTEM, REFERRAL_SYSTEM_ABI, runner);
-export const lpLockerAt = (runner?: Runner) => contractAt(CONTRACTS.LP_LOCKER, LP_LOCKER_ABI, runner);
+export const factoryAt = (runner?: Runner) =>
+  contractAt(CONTRACTS.LAUNCHPAD_FACTORY, LAUNCHPAD_FACTORY_ABI, runner);
+export const curveAt = (address: string, runner?: Runner) =>
+  contractAt(address, BONDING_CURVE_ABI, runner);
+export const tokenAt = (address: string, runner?: Runner) =>
+  contractAt(address, LAUNCH_TOKEN_ABI, runner);
+export const antiBotAt = (runner?: Runner) =>
+  contractAt(CONTRACTS.ANTI_BOT_MANAGER, ANTI_BOT_MANAGER_ABI, runner);
+export const feeManagerAt = (runner?: Runner) =>
+  contractAt(CONTRACTS.FEE_MANAGER, FEE_MANAGER_ABI, runner);
+export const referralAt = (runner?: Runner) =>
+  contractAt(CONTRACTS.REFERRAL_SYSTEM, REFERRAL_SYSTEM_ABI, runner);
+export const lpLockerAt = (runner?: Runner) =>
+  contractAt(CONTRACTS.LP_LOCKER, LP_LOCKER_ABI, runner);
 
-export const isZeroAddress = (address?: string | null): boolean => !address || address === AddressZero;
+export const isZeroAddress = (address?: string | null): boolean =>
+  !address || address === AddressZero;
 
 /** Applies a basis-point discount, e.g. discountBps(amount, 100) keeps 99%. */
 export function discountBps(amount: BigNumber, bps: number): BigNumber {
@@ -81,7 +91,7 @@ export function findTokenCreated(logs: ReadonlyArray<ethers.providers.Log>): Cre
     if (log.address.toLowerCase() !== CONTRACTS.LAUNCHPAD_FACTORY.toLowerCase()) continue;
     try {
       const parsed = factoryInterface.parseLog(log);
-      if (parsed.name === 'TokenCreated') {
+      if (parsed.name === "TokenCreated") {
         return {
           token: parsed.args.token as string,
           curve: parsed.args.bondingCurve as string,
@@ -111,7 +121,11 @@ export async function fetchTokenBalance(token: string, account: string): Promise
   return safe(tokenAt(token).balanceOf(account));
 }
 
-export async function fetchTokenAllowance(token: string, owner: string, spender: string): Promise<BigNumber | null> {
+export async function fetchTokenAllowance(
+  token: string,
+  owner: string,
+  spender: string,
+): Promise<BigNumber | null> {
   return safe(tokenAt(token).allowance(owner, spender));
 }
 
@@ -134,7 +148,7 @@ export interface LaunchTokenSummary {
 }
 
 const curveEvents = new ethers.utils.Interface(BONDING_CURVE_ABI);
-const TRADE_TOPICS = [curveEvents.getEventTopic('Bought'), curveEvents.getEventTopic('Sold')];
+const TRADE_TOPICS = [curveEvents.getEventTopic("Bought"), curveEvents.getEventTopic("Sold")];
 const SECONDS_PER_DAY = 86_400;
 const BLOCK_TIME_SAMPLE = 200;
 
@@ -147,33 +161,70 @@ export interface TradeWindow {
 export async function blockRangeForSeconds(provider: ethers.providers.Provider, seconds: number) {
   const latest = await provider.getBlockNumber();
   const sampleNumber = Math.max(0, latest - BLOCK_TIME_SAMPLE);
-  const [head, sample] = await Promise.all([provider.getBlock(latest), provider.getBlock(sampleNumber)]);
+  const [head, sample] = await Promise.all([
+    provider.getBlock(latest),
+    provider.getBlock(sampleNumber),
+  ]);
   const blocksSampled = latest - sampleNumber;
   const secondsPerBlock =
-    blocksSampled > 0 && head.timestamp > sample.timestamp ? (head.timestamp - sample.timestamp) / blocksSampled : 2;
+    blocksSampled > 0 && head.timestamp > sample.timestamp
+      ? (head.timestamp - sample.timestamp) / blocksSampled
+      : 2;
   return { latest, fromBlock: Math.max(0, latest - Math.ceil(seconds / secondsPerBlock)) };
 }
 
-/**
- * Counts Bought and Sold events in the last day. The change is measured from the first trade in that window
- * to the current price, and is null when the window has no trades.
- */
-export async function fetchCurveTradeWindow(curve: string, currentPrice: BigNumber): Promise<TradeWindow | null> {
+/** Reads 24-hour curve events for several tokens in shared block chunks. */
+export async function fetchCurveTradeWindows(
+  entries: Array<{ curve: string; currentPrice: BigNumber }>,
+): Promise<Record<string, TradeWindow | null>> {
+  const uniqueCurves = [...new Set(entries.map(({ curve }) => curve.toLowerCase()))];
+  if (uniqueCurves.length === 0) return {};
+
   const provider = getReadProvider();
   const range = await safe(blockRangeForSeconds(provider, SECONDS_PER_DAY));
-  if (!range) return null;
+  if (!range) return Object.fromEntries(uniqueCurves.map((curve) => [curve, null]));
   const logs = await safe(
-    getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, range.fromBlock, range.latest),
+    getMultiAddressLogsInChunks(
+      provider,
+      uniqueCurves,
+      [TRADE_TOPICS],
+      range.fromBlock,
+      range.latest,
+    ),
   );
-  if (!logs) return null;
+  if (!logs) return Object.fromEntries(uniqueCurves.map((curve) => [curve, null]));
 
-  const ordered = [...logs].sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
-  const firstPrice = ordered.length > 0 ? (curveEvents.parseLog(ordered[0]).args.price as BigNumber) : null;
-  const change24hPercent =
-    firstPrice && !firstPrice.isZero()
-      ? Number(currentPrice.sub(firstPrice).mul(10_000).div(firstPrice).toString()) / 100
-      : null;
-  return { trades24h: ordered.length, change24hPercent };
+  const priceByCurve = new Map<string, BigNumber>();
+  const tradesByCurve = new Map<string, number>();
+  const ordered = [...logs].sort(
+    (a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex,
+  );
+  for (const log of ordered) {
+    const key = log.address.toLowerCase();
+    const parsed = curveEvents.parseLog(log);
+    if (!priceByCurve.has(key)) priceByCurve.set(key, parsed.args.price as BigNumber);
+    tradesByCurve.set(key, (tradesByCurve.get(key) ?? 0) + 1);
+  }
+
+  return Object.fromEntries(
+    entries.map(({ curve, currentPrice }) => {
+      const key = curve.toLowerCase();
+      const firstPrice = priceByCurve.get(key);
+      const change24hPercent =
+        firstPrice && !firstPrice.isZero()
+          ? Number(currentPrice.sub(firstPrice).mul(10_000).div(firstPrice).toString()) / 100
+          : null;
+      return [key, { trades24h: tradesByCurve.get(key) ?? 0, change24hPercent }];
+    }),
+  );
+}
+
+export async function fetchCurveTradeWindow(
+  curve: string,
+  currentPrice: BigNumber,
+): Promise<TradeWindow | null> {
+  const windows = await fetchCurveTradeWindows([{ curve, currentPrice }]);
+  return windows[curve.toLowerCase()] ?? null;
 }
 
 /**
@@ -185,20 +236,75 @@ export function virtualMarketCapWei(
   virtualEthReserves: BigNumber | null,
   totalSupply: BigNumber | null,
 ): BigNumber | null {
-  if (!virtualTokenReserves || virtualTokenReserves.isZero() || !virtualEthReserves || !totalSupply) return null;
+  if (!virtualTokenReserves || virtualTokenReserves.isZero() || !virtualEthReserves || !totalSupply)
+    return null;
   return virtualEthReserves.mul(totalSupply).div(virtualTokenReserves);
 }
 
+interface StaticTokenInfo {
+  curve: string;
+  creator: string;
+  name: string | null;
+  symbol: string | null;
+  decimals: number;
+  totalSupply: BigNumber | null;
+  cacheable: boolean;
+}
+
+const staticTokenInfoCache = new Map<string, Promise<StaticTokenInfo>>();
+
+async function readStaticTokenInfo(token: string): Promise<StaticTokenInfo> {
+  const key = token.toLowerCase();
+  const cached = staticTokenInfoCache.get(key);
+  if (cached) return cached;
+
+  const pending = (async (): Promise<StaticTokenInfo> => {
+    const [info, identity] = await Promise.all([
+      safe(factoryAt().getTokenInfo(token)) as Promise<{ curve?: string; creator?: string } | null>,
+      settleAll({
+        name: tokenAt(token).name(),
+        symbol: tokenAt(token).symbol(),
+        decimals: tokenAt(token).decimals(),
+        totalSupply: tokenAt(token).totalSupply(),
+      }),
+    ]);
+    const complete = Boolean(
+      info?.curve &&
+      info.creator &&
+      identity.name &&
+      identity.symbol &&
+      identity.decimals !== null &&
+      identity.totalSupply,
+    );
+    return {
+      curve: info?.curve ?? AddressZero,
+      creator: info?.creator ?? AddressZero,
+      name: identity.name == null ? null : String(identity.name),
+      symbol: identity.symbol == null ? null : String(identity.symbol),
+      decimals: Number(identity.decimals ?? 18),
+      totalSupply: (identity.totalSupply ?? null) as BigNumber | null,
+      cacheable: complete,
+    };
+  })();
+
+  staticTokenInfoCache.set(key, pending);
+  try {
+    const result = await pending;
+    if (!result.cacheable) staticTokenInfoCache.delete(key);
+    if (staticTokenInfoCache.size > 300) {
+      const oldest = staticTokenInfoCache.keys().next().value;
+      if (oldest) staticTokenInfoCache.delete(oldest);
+    }
+    return result;
+  } catch (error) {
+    staticTokenInfoCache.delete(key);
+    throw error;
+  }
+}
+
 async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
-  const info = (await safe(factoryAt().getTokenInfo(token))) as { curve?: string; creator?: string } | null;
-  const curve: string = info?.curve ?? AddressZero;
-  const creator: string = info?.creator ?? AddressZero;
-  const identity = await settleAll({
-    name: tokenAt(token).name(),
-    symbol: tokenAt(token).symbol(),
-    decimals: tokenAt(token).decimals(),
-    totalSupply: tokenAt(token).totalSupply(),
-  });
+  const identity = await readStaticTokenInfo(token);
+  const { curve, creator } = identity;
   const market = isZeroAddress(curve)
     ? null
     : await settleAll({
@@ -214,9 +320,9 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
     token,
     curve,
     creator,
-    name: identity.name ?? null,
-    symbol: identity.symbol ?? null,
-    decimals: Number(identity.decimals ?? 18),
+    name: identity.name,
+    symbol: identity.symbol,
+    decimals: identity.decimals,
     totalSupply: identity.totalSupply,
     priceWei: market?.price ?? null,
     marketCapWei: virtualMarketCapWei(
@@ -295,7 +401,12 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
   const t = tokenAt(token);
   const c = curveAt(curve);
   const [identity, tokenState, curveState] = await Promise.all([
-    settleAll({ name: t.name(), symbol: t.symbol(), decimals: t.decimals(), totalSupply: t.totalSupply() }),
+    settleAll({
+      name: t.name(),
+      symbol: t.symbol(),
+      decimals: t.decimals(),
+      totalSupply: t.totalSupply(),
+    }),
     settleAll({ owner: t.owner(), tradingEnabled: t.tradingEnabled() }),
     settleAll({
       owner: c.owner(),
@@ -380,9 +491,9 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
 
 export const ACTIVITY_WINDOW_SECONDS = 1 * SECONDS_PER_DAY;
 const MAX_ACTIVITY_LOGS = 500;
-const MAX_HOLDER_CANDIDATES = 100;
+const MAX_HOLDER_CANDIDATES = 25;
 const tokenEvents = new ethers.utils.Interface(LAUNCH_TOKEN_ABI);
-const TRANSFER_TOPIC = tokenEvents.getEventTopic('Transfer');
+const TRANSFER_TOPIC = tokenEvents.getEventTopic("Transfer");
 
 export interface CurveTrade {
   side: TradeSide;
@@ -421,9 +532,58 @@ const sortLogs = (logs: ethers.providers.Log[]) =>
 const MAX_LOG_BLOCK_RANGE = 3000;
 const LOG_REQUEST_CONCURRENCY = 25;
 
+async function getMultiAddressLogsInChunks(
+  provider: ethers.providers.StaticJsonRpcProvider,
+  addresses: string[],
+  topics: ethers.providers.Filter["topics"],
+  fromBlock: number,
+  toBlock: number,
+): Promise<ethers.providers.Log[]> {
+  const chunks: { from: number; to: number }[] = [];
+  for (let from = fromBlock; from <= toBlock; from += MAX_LOG_BLOCK_RANGE) {
+    chunks.push({ from, to: Math.min(from + MAX_LOG_BLOCK_RANGE - 1, toBlock) });
+  }
+
+  const results: ethers.providers.Log[][] = [];
+  for (let i = 0; i < chunks.length; i += LOG_REQUEST_CONCURRENCY) {
+    const batch = await Promise.all(
+      chunks.slice(i, i + LOG_REQUEST_CONCURRENCY).map(async (chunk) => {
+        const rawLogs = (await provider.send("eth_getLogs", [
+          {
+            address: addresses,
+            topics,
+            fromBlock: ethers.utils.hexValue(chunk.from),
+            toBlock: ethers.utils.hexValue(chunk.to),
+          },
+        ])) as Array<{
+          address: string;
+          blockHash: string;
+          blockNumber: string;
+          data: string;
+          logIndex: string;
+          removed: boolean;
+          topics: string[];
+          transactionHash: string;
+          transactionIndex: string;
+        }>;
+        return rawLogs.map(
+          (log): ethers.providers.Log => ({
+            ...log,
+            blockNumber: ethers.BigNumber.from(log.blockNumber).toNumber(),
+            logIndex: ethers.BigNumber.from(log.logIndex).toNumber(),
+            transactionIndex: ethers.BigNumber.from(log.transactionIndex).toNumber(),
+          }),
+        );
+      }),
+    );
+    results.push(...batch);
+  }
+  return results.flat();
+}
+
 async function getLogsInChunks(
   provider: ethers.providers.Provider,
-  filter: Pick<ethers.providers.Filter, 'address' | 'topics'>,
+  filter: Pick<ethers.providers.Filter, "address" | "topics">,
   fromBlock: number,
   toBlock: number,
 ): Promise<ethers.providers.Log[]> {
@@ -434,9 +594,9 @@ async function getLogsInChunks(
   const results: ethers.providers.Log[][] = [];
   for (let i = 0; i < chunks.length; i += LOG_REQUEST_CONCURRENCY) {
     const batch = await Promise.all(
-      chunks.slice(i, i + LOG_REQUEST_CONCURRENCY).map((chunk) =>
-        provider.getLogs({ ...filter, fromBlock: chunk.from, toBlock: chunk.to }),
-      ),
+      chunks
+        .slice(i, i + LOG_REQUEST_CONCURRENCY)
+        .map((chunk) => provider.getLogs({ ...filter, fromBlock: chunk.from, toBlock: chunk.to })),
     );
     results.push(...batch);
   }
@@ -444,23 +604,58 @@ async function getLogsInChunks(
 }
 
 const tradeKey = (trade: CurveTrade) => `${trade.txHash}:${trade.logIndex}`;
+const blockTimestampCache = new Map<number, Promise<number | null>>();
+const MAX_CACHED_BLOCK_TIMESTAMPS = 10_000;
 
-async function parseTradeLogs(provider: ethers.providers.Provider, logs: ethers.providers.Log[]): Promise<CurveTrade[]> {
-  const blocks = await Promise.all(
-    [...new Set(logs.map((log) => log.blockNumber))].map((number) => provider.getBlock(number)),
+async function getBlockTimestamp(
+  provider: ethers.providers.Provider,
+  blockNumber: number,
+): Promise<number | null> {
+  const cached = blockTimestampCache.get(blockNumber);
+  if (cached) return cached;
+
+  const pending = provider
+    .getBlock(blockNumber)
+    .then((block) => block.timestamp)
+    .catch(() => null);
+  blockTimestampCache.set(blockNumber, pending);
+  if (blockTimestampCache.size > MAX_CACHED_BLOCK_TIMESTAMPS) {
+    const oldest = blockTimestampCache.keys().next().value;
+    if (oldest !== undefined) blockTimestampCache.delete(oldest);
+  }
+  const timestamp = await pending;
+  if (timestamp === null && blockTimestampCache.get(blockNumber) === pending) {
+    blockTimestampCache.delete(blockNumber);
+  }
+  return timestamp;
+}
+
+async function parseTradeLogs(
+  provider: ethers.providers.Provider,
+  logs: ethers.providers.Log[],
+): Promise<CurveTrade[]> {
+  const blockNumbers = [...new Set(logs.map((log) => log.blockNumber))];
+  const timestamps = await Promise.all(
+    blockNumbers.map(
+      async (number) => [number, await getBlockTimestamp(provider, number)] as const,
+    ),
   );
-  const timestampByBlock = new Map<number, number>(blocks.map((block): [number, number] => [block.number, block.timestamp]));
+  const timestampByBlock = new Map<number, number>(
+    timestamps.filter((entry): entry is readonly [number, number] => entry[1] !== null),
+  );
 
   return logs.map((log): CurveTrade => {
     const parsed = curveEvents.parseLog(log);
-    const isBuy = parsed.name === 'Bought';
+    const isBuy = parsed.name === "Bought";
     const args = parsed.args;
     return {
-      side: isBuy ? 'buy' : 'sell',
+      side: isBuy ? "buy" : "sell",
       txHash: log.transactionHash,
       logIndex: log.logIndex,
       account: (isBuy ? args.buyer : args.seller) as string,
-      ethWei: isBuy ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber) : (args.ethOut as BigNumber),
+      ethWei: isBuy
+        ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber)
+        : (args.ethOut as BigNumber),
       tokenAmount: (isBuy ? args.tokensOut : args.tokensIn) as BigNumber,
       priceWei: args.price as BigNumber,
       blockNumber: log.blockNumber,
@@ -473,58 +668,96 @@ async function parseTradeLogs(provider: ethers.providers.Provider, logs: ethers.
 export async function fetchCurveActivity(curve: string, token: string): Promise<CurveActivity> {
   const provider = getReadProvider();
   const range = await blockRangeForSeconds(provider, ACTIVITY_WINDOW_SECONDS);
-  const [tradeLogs, transferLogs] = await Promise.all([
-    getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, range.fromBlock, range.latest),
-    getLogsInChunks(provider, { address: token, topics: [TRANSFER_TOPIC] }, range.fromBlock, range.latest),
-  ]);
+  const activityLogs = await getMultiAddressLogsInChunks(
+    provider,
+    [curve, token],
+    [[...TRADE_TOPICS, TRANSFER_TOPIC]],
+    range.fromBlock,
+    range.latest,
+  );
+  const tradeLogs = activityLogs.filter((log) => log.address.toLowerCase() === curve.toLowerCase());
+  const transferLogs = activityLogs.filter(
+    (log) => log.address.toLowerCase() === token.toLowerCase(),
+  );
 
-  const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
-
-  const recentRecipients = [...new Set(transferLogs.map((log) => (tokenEvents.parseLog(log).args.to as string).toLowerCase()))]
+  const recentRecipients = [
+    ...new Set(
+      transferLogs.map((log) => (tokenEvents.parseLog(log).args.to as string).toLowerCase()),
+    ),
+  ]
     .filter((address) => !isZeroAddress(address) && address !== curve.toLowerCase())
     .slice(-MAX_HOLDER_CANDIDATES);
   const recipients = [...recentRecipients, curve.toLowerCase()];
   const tokenContract = tokenAt(token);
-  const readBalances = (blockTag: number | 'latest') => Promise.all([
-    tokenContract.totalSupply({ blockTag }) as Promise<BigNumber>,
-    ...recipients.map((address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>),
+  const readBalances = (blockTag: number | "latest") =>
+    Promise.all([
+      tokenContract.totalSupply({ blockTag }) as Promise<BigNumber>,
+      ...recipients.map(
+        (address) => tokenContract.balanceOf(address, { blockTag }) as Promise<BigNumber>,
+      ),
+    ]);
+  const [trades, holderData] = await Promise.all([
+    parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS)),
+    (async () => {
+      let holderBlock: number | null = range.latest;
+      let amounts: BigNumber[];
+      try {
+        amounts = await readBalances(holderBlock);
+      } catch {
+        // Public RPC nodes may prune historical state while a large holder sample is being read.
+        holderBlock = null;
+        amounts = await readBalances("latest");
+      }
+      const [holderSupply, ...balances] = amounts;
+      const holders = recipients
+        .map((address, index) => ({ address, balance: balances[index] }))
+        .filter((holder) => holder.balance.gt(0))
+        .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
+      return { holderBlock, holderSupply, holders };
+    })(),
   ]);
-  let holderBlock: number | null = await provider.getBlockNumber();
-  let amounts: BigNumber[];
-  try {
-    amounts = await readBalances(holderBlock);
-  } catch {
-    // Public RPC nodes may prune historical state while a large holder sample is being read.
-    holderBlock = null;
-    amounts = await readBalances('latest');
-  }
-  const [holderSupply, ...balances] = amounts;
-  const holders = recipients
-    .map((address, index) => ({ address, balance: balances[index] }))
-    .filter((holder) => holder.balance.gt(0))
-    .sort((a, b) => (b.balance.gt(a.balance) ? 1 : b.balance.lt(a.balance) ? -1 : 0));
 
-  return { trades, holders, holderSupply, holderBlock, windowSeconds: ACTIVITY_WINDOW_SECONDS, headBlock: range.latest };
+  return {
+    trades,
+    holders: holderData.holders,
+    holderSupply: holderData.holderSupply,
+    holderBlock: holderData.holderBlock,
+    windowSeconds: ACTIVITY_WINDOW_SECONDS,
+    headBlock: range.latest,
+  };
 }
 
 const MAX_LIVE_TRADES = 1_000;
 
 /** Appends Bought and Sold logs confirmed after the cached head block, keeping only the newest trades. */
-export async function syncCurveTrades(current: CurveActivity, curve: string): Promise<CurveActivity> {
+export async function syncCurveTrades(
+  current: CurveActivity,
+  curve: string,
+): Promise<CurveActivity> {
   const provider = getReadProvider();
   const latest = await provider.getBlockNumber();
   if (latest <= current.headBlock) return current;
 
-  const logs = await getLogsInChunks(provider, { address: curve, topics: [TRADE_TOPICS] }, current.headBlock + 1, latest);
+  const logs = await getLogsInChunks(
+    provider,
+    { address: curve, topics: [TRADE_TOPICS] },
+    current.headBlock + 1,
+    latest,
+  );
   const fresh = await parseTradeLogs(provider, sortLogs(logs));
   const seen = new Set(current.trades.map(tradeKey));
-  const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(-MAX_LIVE_TRADES);
+  const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(
+    -MAX_LIVE_TRADES,
+  );
   return { ...current, trades, headBlock: latest };
 }
 
 export async function fetchCurveUserState(curve: string, user: string) {
   const c = curveAt(curve);
-  const r = await settleAll({ boughtEth: c.boughtEth(user), lastTradeTimestamp: c.lastTradeTimestamp(user) });
+  const r = await settleAll({
+    boughtEth: c.boughtEth(user),
+    lastTradeTimestamp: c.lastTradeTimestamp(user),
+  });
   return {
     boughtEth: (r.boughtEth ?? null) as BigNumber | null,
     lastTradeTimestamp: toNumberOrNull(r.lastTradeTimestamp),
@@ -532,10 +765,15 @@ export async function fetchCurveUserState(curve: string, user: string) {
 }
 
 /** Estimates output with the curve's own getAmountOut, after the protocol and creator fee bps. */
-export async function quoteCurve(curve: string, side: TradeSide, amount: BigNumber, feeBps: number): Promise<BigNumber> {
+export async function quoteCurve(
+  curve: string,
+  side: TradeSide,
+  amount: BigNumber,
+  feeBps: number,
+): Promise<BigNumber> {
   const c = curveAt(curve);
   const [vToken, vEth] = await c.getReserves();
-  if (side === 'buy') {
+  if (side === "buy") {
     return c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
   }
   const grossEth = await c.getAmountOut(amount, vToken, vEth);
