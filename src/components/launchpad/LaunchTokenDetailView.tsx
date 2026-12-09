@@ -97,9 +97,10 @@ export default function LaunchTokenDetailView({
     );
   }
 
-  const logo =
-    registryTokens.find((r) => r.address.toLowerCase() === detail.token.toLowerCase())?.logo_url ??
-    FALLBACK_TOKEN_LOGO;
+  const registryToken = registryTokens.find(
+    (r) => r.address.toLowerCase() === detail.token.toLowerCase(),
+  );
+  const logo = registryToken?.logo_url ?? FALLBACK_TOKEN_LOGO;
   const refresh = () => {
     void mutate();
     void mutateActivity();
@@ -143,15 +144,28 @@ export default function LaunchTokenDetailView({
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <CurveChartPanel detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
-          <CurveActivityTabs detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
+          <CurveChartPanel
+            detail={detail}
+            activity={activity}
+            activityUnavailable={Boolean(activityError) && !activity && !activityLoading}
+          />
+          <CurveActivityTabs
+            detail={detail}
+            activity={activity}
+            activityUnavailable={Boolean(activityError) && !activity && !activityLoading}
+          />
         </div>
         <aside
           aria-label="Trade and token details"
           className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20"
         >
           <CurveTradePanel detail={detail} onTraded={refresh} initialBuyAmount={initialBuyAmount} />
-          <CurveInfoCard detail={detail} trades={activity?.trades} logo={logo} />
+          <CurveInfoCard
+            detail={detail}
+            trades={activity?.trades}
+            logo={logo}
+            socialLinks={registryToken?.social_links}
+          />
           <CurveReferralCard detail={detail} />
         </aside>
       </div>

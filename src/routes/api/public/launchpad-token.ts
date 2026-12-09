@@ -2,8 +2,14 @@ import { ethers } from "ethers";
 import { createFileRoute } from "@tanstack/react-router";
 import { CONTRACTS } from "@/config/contracts";
 import { findTokenCreated, factoryAt, fetchTokenMeta } from "@/lib/launchpad/chain";
+import {
+  launchpadMetadataResource,
+  normalizeLaunchpadSocialLinks,
+} from "@/lib/launchpad/socialLinks";
+import { verifyWalletAuthorization } from "@/lib/walletAuthorization";
+import type { Json } from "@/integrations/supabase/types";
 
-const MAX_BODY_BYTES = 2_048;
+const MAX_BODY_BYTES = 8_192;
 
 function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
@@ -93,7 +99,12 @@ async function handle(request: Request) {
   const bodyText = await readBoundedBody(request);
   if (bodyText === null) return json(413, { error: "Request is too large." });
 
-  let body: { transactionHash?: unknown; logoUrl?: unknown };
+  let body: {
+    transactionHash?: unknown;
+    logoUrl?: unknown;
+    socialLinks?: unknown;
+    authorization?: unknown;
+  };
   try {
     body = JSON.parse(bodyText) as typeof body;
   } catch {
@@ -158,21 +169,56 @@ async function handle(request: Request) {
       return json(422, { error: "Token metadata did not meet registry requirements." });
     }
 
+    let socialLinks;
+    try {
+      socialLinks = normalizeLaunchpadSocialLinks(body.socialLinks);
+    } catch (error) {
+      return json(400, {
+        error: error instanceof Error ? error.message : "Social links are invalid.",
+      });
+    }
+
     const logoUrl = safeLogoUrl(body.logoUrl, creator);
     if (logoUrl === undefined)
       return json(400, { error: "Logo URL is not an authorized token-logo object." });
 
+    const hasCreatorMetadata = Object.keys(socialLinks).length > 0 || Boolean(logoUrl);
+    if (hasCreatorMetadata) {
+      const authorization = verifyWalletAuthorization(
+        body.authorization,
+        "launchpad-metadata",
+        new URL(request.url).origin,
+        launchpadMetadataResource(tokenAddress, socialLinks),
+      );
+      if (!authorization || authorization.toLowerCase() !== creator.toLowerCase()) {
+        return json(401, { error: "Sign the token metadata update with its creator wallet." });
+      }
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existing, error: lookupError } = await supabaseAdmin
+      .from("launchpad_tokens")
+      .select("logo_url, verified, social_links")
+      .eq("address", tokenAddress)
+      .maybeSingle();
+    if (lookupError)
+      return json(503, { error: "Token was verified, but the registry could not be updated." });
+
+    const savedSocialLinks = hasCreatorMetadata ? socialLinks : (existing?.social_links ?? {});
+    const savedLogoUrl = logoUrl ?? existing?.logo_url ?? null;
+    const savedVerified = existing?.verified ?? false;
     const { error } = await supabaseAdmin.from("launchpad_tokens").upsert(
       {
         address: tokenAddress,
         name,
         symbol,
         decimals,
-        logo_url: logoUrl,
+        logo_url: savedLogoUrl,
+        social_links: savedSocialLinks as Json,
         creator,
+        verified: savedVerified,
       },
-      { onConflict: "address", ignoreDuplicates: !logoUrl },
+      { onConflict: "address" },
     );
     if (error)
       return json(503, { error: "Token was verified, but the registry could not be updated." });
@@ -182,9 +228,10 @@ async function handle(request: Request) {
         name,
         symbol,
         decimals,
-        logo_url: logoUrl,
+        logo_url: savedLogoUrl,
+        social_links: savedSocialLinks as Json,
         creator,
-        verified: false,
+        verified: savedVerified,
       },
     });
   } catch {

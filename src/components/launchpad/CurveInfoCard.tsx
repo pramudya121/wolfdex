@@ -9,14 +9,16 @@ import {
 import type { CurveDetail, CurveTrade } from "@/lib/launchpad/chain";
 import { fmtEth } from "@/lib/launchpad/format";
 import { ProgressBar, Stat } from "./ui";
+import TokenSocialLinks from "./TokenSocialLinks";
 
 interface CurveInfoCardProps {
   detail: CurveDetail;
   trades: CurveTrade[] | undefined;
   logo: string;
+  socialLinks?: unknown;
 }
 
-export default function CurveInfoCard({ detail, trades, logo }: CurveInfoCardProps) {
+export default function CurveInfoCard({ detail, trades, logo, socialLinks }: CurveInfoCardProps) {
   const now = nowSeconds();
   const symbol = detail.symbol ?? "TOKEN";
   const tokenReserve = detail.realTokenReserves
@@ -77,6 +79,7 @@ export default function CurveInfoCard({ detail, trades, logo }: CurveInfoCardPro
         <ProgressBar value={detail.progress} label="Bonding progress" />
       </div>
       <p className="text-xs text-muted-foreground mt-3">{statusText}</p>
+      <TokenSocialLinks links={socialLinks} />
     </section>
   );
 }

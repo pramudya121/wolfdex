@@ -12,7 +12,7 @@ import {
 import { getReadProvider } from "@/lib/rpc";
 
 export const BPS = 10_000;
-const MARKET_PAGE_SIZE = 30;
+export const MARKET_PAGE_SIZE = 30;
 const { AddressZero } = ethers.constants;
 const OWNABLE_ABI = ["function owner() view returns (address)"];
 
@@ -374,10 +374,11 @@ async function readTokenSummary(token: string): Promise<LaunchTokenSummary> {
   };
 }
 
-/** Newest launches first, capped to the market page size to keep RPC load bounded. */
-export async function fetchLaunchpadTokens(): Promise<LaunchTokenSummary[]> {
+/** Fetch a bounded newest-first page so older launches can be loaded on demand. */
+export async function fetchLaunchpadTokens(offset = 0): Promise<LaunchTokenSummary[]> {
   const all: string[] = await factoryAt().getAllTokens();
-  const newestFirst = [...all].reverse().slice(0, MARKET_PAGE_SIZE);
+  const start = Math.max(0, Math.floor(offset));
+  const newestFirst = [...all].reverse().slice(start, start + MARKET_PAGE_SIZE);
   return Promise.all(newestFirst.map(readTokenSummary));
 }
 
@@ -811,7 +812,10 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
 }
 
 /** Fetches a short recent block window so the chart can render before full history and holders load. */
-export async function fetchRecentCurveActivity(curve: string, token: string): Promise<CurveActivity> {
+export async function fetchRecentCurveActivity(
+  curve: string,
+  token: string,
+): Promise<CurveActivity> {
   const provider = getReadProvider();
   const latest = await provider.getBlockNumber();
   const fromBlock = Math.max(0, latest - RECENT_ACTIVITY_BLOCK_WINDOW + 1);

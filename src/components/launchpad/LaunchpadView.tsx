@@ -59,7 +59,15 @@ export default function LaunchpadView() {
   const { wallet } = useDexContext();
   const { isAdmin } = useLaunchpadAdmin();
   const nativeUsd = useNativeUsdPrice();
-  const { data: tokens, error, isLoading, mutate } = useLaunchpadTokens();
+  const {
+    data: tokens,
+    error,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    loadMore,
+    mutate,
+  } = useLaunchpadTokens();
   const { data: tradeWindows, isLoading: loadingTradeWindows } = useLaunchpadTradeWindows(tokens);
   const { data: factory } = useFactoryInfo();
   const { tokens: registryTokens } = useLaunchpadRegistry();
@@ -114,6 +122,9 @@ export default function LaunchpadView() {
   }, [launches, filter, sort, search, watchlist, wallet.address]);
 
   const shown = visible.slice(0, limit);
+  const canLoadMore =
+    hasMore &&
+    (factory?.allTokensLength == null || (tokens?.length ?? 0) < factory.allTokensLength);
 
   const selectFilter = (next: MarketFilter) => {
     setFilter(next);
@@ -360,14 +371,22 @@ export default function LaunchpadView() {
             </div>
           ))}
 
-        {visible.length > limit && (
+        {(visible.length > limit || canLoadMore) && (
           <div className="mt-6 flex justify-center">
             <button
               type="button"
-              onClick={() => setLimit((current) => current + PAGE_SIZE)}
+              disabled={isLoadingMore}
+              onClick={() => {
+                if (visible.length > limit) setLimit((current) => current + PAGE_SIZE);
+                else if (canLoadMore) void loadMore();
+              }}
               className={secondaryButtonClass}
             >
-              Show more ({visible.length - limit} left)
+              {isLoadingMore
+                ? "Loading launches…"
+                : visible.length > limit
+                  ? `Show more (${visible.length - limit} loaded)`
+                  : "Load more launches"}
             </button>
           </div>
         )}

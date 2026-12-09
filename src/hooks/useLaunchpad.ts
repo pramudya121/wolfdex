@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import { BigNumber } from "ethers";
 import {
   fetchAntiBotCheck,
@@ -8,6 +9,7 @@ import {
   fetchCurveUserState,
   fetchFactoryInfo,
   fetchFeeManagerState,
+  MARKET_PAGE_SIZE,
   fetchLaunchpadTokens,
   fetchLpLockerState,
   fetchReferralState,
@@ -22,8 +24,31 @@ import {
 
 const LIVE_REFRESH_MS = 15_000;
 
-export const useLaunchpadTokens = () =>
-  useSWR("launchpad:tokens", fetchLaunchpadTokens, { refreshInterval: 30_000 });
+export function useLaunchpadTokens() {
+  const swr = useSWRInfinite<LaunchTokenSummary[]>(
+    (pageIndex, previousPage) =>
+      previousPage && previousPage.length < MARKET_PAGE_SIZE
+        ? null
+        : ["launchpad:tokens", pageIndex],
+    ([, pageIndex]: readonly [string, number]) =>
+      fetchLaunchpadTokens(pageIndex * MARKET_PAGE_SIZE),
+    {
+      refreshInterval: 15_000,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    },
+  );
+  const data = swr.data?.flat();
+  const lastPage = swr.data?.at(-1);
+
+  return {
+    ...swr,
+    data,
+    hasMore: lastPage?.length === MARKET_PAGE_SIZE,
+    isLoadingMore: swr.isValidating && swr.size > (swr.data?.length ?? 0),
+    loadMore: () => swr.setSize(swr.size > (swr.data?.length ?? 0) ? swr.size : swr.size + 1),
+  };
+}
 
 export const useLaunchpadTradeWindows = (tokens?: LaunchTokenSummary[]) => {
   const key = tokens?.map((token) => token.token.toLowerCase()).join(",");

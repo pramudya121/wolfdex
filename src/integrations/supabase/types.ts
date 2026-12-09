@@ -134,6 +134,7 @@ export type Database = {
           decimals: number
           logo_url: string | null
           name: string
+          social_links: Json
           symbol: string
           verified: boolean
         }
@@ -145,6 +146,7 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name: string
+          social_links?: Json
           symbol: string
           verified?: boolean
         }
@@ -155,6 +157,7 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name?: string
+          social_links?: Json
           symbol?: string
           verified?: boolean
         }
@@ -297,11 +300,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
