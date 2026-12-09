@@ -1,12 +1,12 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
-import CreateTokenPanel from '@/components/launchpad/CreateTokenPanel';
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import CreateTokenPanel from "@/components/launchpad/CreateTokenPanel";
 
-export const Route = createFileRoute('/launchpad_/create')({
+export const Route = createFileRoute("/launchpad_/create")({
   head: () => ({
     meta: [
-      { title: 'Launch a Token — WOLFDEX' },
-      { name: 'description', content: 'Create a token on the WOLFDEX bonding-curve launchpad.' },
+      { title: "Launch a Token — WOLFDEX" },
+      { name: "description", content: "Create a token on the WOLFDEX bonding-curve launchpad." },
     ],
   }),
   component: LaunchTokenCreatePage,

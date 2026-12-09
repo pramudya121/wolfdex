@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
-import { ethers } from 'ethers';
-import { toast } from 'sonner';
-import { useDexContext } from '@/context/DexContext';
-import { useContractWrite } from '@/hooks/useContractWrite';
-import { sameAddress } from '@/lib/launchpad/format';
-import { Field, Notice, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import { useState, type FormEvent } from "react";
+import { ethers } from "ethers";
+import { toast } from "sonner";
+import { useDexContext } from "@/context/DexContext";
+import { useContractWrite } from "@/hooks/useContractWrite";
+import { sameAddress } from "@/lib/launchpad/format";
+import { Field, Notice, inputClass, primaryButtonClass, secondaryButtonClass } from "./ui";
 
 interface OwnershipControlsProps {
   idPrefix: string;
@@ -24,7 +24,7 @@ export default function OwnershipControls({
   onChanged,
 }: OwnershipControlsProps) {
   const { wallet } = useDexContext();
-  const [newOwner, setNewOwner] = useState('');
+  const [newOwner, setNewOwner] = useState("");
   const { pending, run } = useContractWrite(address, abi, onChanged);
 
   if (!sameAddress(owner, wallet.address)) return null;
@@ -32,19 +32,26 @@ export default function OwnershipControls({
   const handleTransfer = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!ethers.utils.isAddress(newOwner)) {
-      toast.error('Enter a valid new owner address');
+      toast.error("Enter a valid new owner address");
       return;
     }
-    void run('transfer-ownership', 'Transfer ownership', (contract) => contract.transferOwnership(newOwner)).then(
-      (ok) => {
-        if (ok) setNewOwner('');
-      },
-    );
+    void run("transfer-ownership", "Transfer ownership", (contract) =>
+      contract.transferOwnership(newOwner),
+    ).then((ok) => {
+      if (ok) setNewOwner("");
+    });
   };
 
   const handleRenounce = () => {
-    if (!window.confirm(`Renounce ownership of ${contractLabel}? Owner-only controls will become unusable.`)) return;
-    void run('renounce-ownership', 'Renounce ownership', (contract) => contract.renounceOwnership());
+    if (
+      !window.confirm(
+        `Renounce ownership of ${contractLabel}? Owner-only controls will become unusable.`,
+      )
+    )
+      return;
+    void run("renounce-ownership", "Renounce ownership", (contract) =>
+      contract.renounceOwnership(),
+    );
   };
 
   return (
@@ -63,7 +70,7 @@ export default function OwnershipControls({
           />
         </Field>
         <button type="submit" disabled={pending !== null} className={secondaryButtonClass}>
-          {pending === 'transfer-ownership' ? 'Transferring…' : 'Transfer ownership'}
+          {pending === "transfer-ownership" ? "Transferring…" : "Transfer ownership"}
         </button>
       </form>
       <Notice tone="warn">Renouncing ownership cannot be undone.</Notice>
@@ -73,7 +80,7 @@ export default function OwnershipControls({
         disabled={pending !== null}
         className={`${primaryButtonClass} bg-none bg-wolf-surface text-foreground border border-wolf-red/50`}
       >
-        {pending === 'renounce-ownership' ? 'Renouncing…' : 'Renounce ownership'}
+        {pending === "renounce-ownership" ? "Renouncing…" : "Renounce ownership"}
       </button>
     </div>
   );

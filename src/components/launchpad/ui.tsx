@@ -1,43 +1,48 @@
-import type { ReactNode } from 'react';
+import type { ReactNode } from "react";
 
-export const FALLBACK_TOKEN_LOGO = '/images/wdex-logo.png';
+export const FALLBACK_TOKEN_LOGO = "/images/wdex-logo.png";
 
 export const inputClass =
-  'mt-1 w-full px-4 py-3 rounded-xl bg-wolf-dark text-foreground border border-wolf-border focus:border-wolf-red/60 focus:outline-none text-base font-mono disabled:cursor-not-allowed disabled:text-muted-foreground';
+  "mt-1 w-full px-4 py-3 rounded-xl bg-wolf-dark text-foreground border border-wolf-border focus:border-wolf-red/60 focus:outline-none text-base font-mono disabled:cursor-not-allowed disabled:text-muted-foreground";
 
 export const primaryButtonClass =
-  'w-full px-4 py-3 rounded-xl font-semibold bg-gradient-to-r from-wolf-red to-wolf-pink text-white transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed';
+  "w-full px-4 py-3 rounded-xl font-semibold bg-gradient-to-r from-wolf-red to-wolf-pink text-white transition-opacity hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const secondaryButtonClass =
-  'px-4 py-2 rounded-xl text-sm font-medium bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  "px-4 py-2 rounded-xl text-sm font-medium bg-wolf-surface hover:bg-wolf-surface-hover border border-wolf-border/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
-type BadgeTone = 'neutral' | 'live' | 'graduated' | 'warn';
+type BadgeTone = "neutral" | "live" | "graduated" | "warn";
 const BADGE_TONE: Record<BadgeTone, string> = {
-  neutral: 'bg-wolf-surface text-muted-foreground border-wolf-border/40',
-  live: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  graduated: 'bg-wolf-pink/15 text-wolf-pink border-wolf-pink/30',
-  warn: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  neutral: "bg-wolf-surface text-muted-foreground border-wolf-border/40",
+  live: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  graduated: "bg-wolf-pink/15 text-wolf-pink border-wolf-pink/30",
+  warn: "bg-amber-500/15 text-amber-400 border-amber-500/30",
 };
 
-export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
+export function Badge({ tone = "neutral", children }: { tone?: BadgeTone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${BADGE_TONE[tone]}`}>
+    <span
+      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${BADGE_TONE[tone]}`}
+    >
       {children}
     </span>
   );
 }
 
-type NoticeTone = 'info' | 'warn' | 'error' | 'success';
+type NoticeTone = "info" | "warn" | "error" | "success";
 const NOTICE_TONE: Record<NoticeTone, string> = {
-  info: 'bg-wolf-surface/60 border-wolf-border/40 text-foreground',
-  warn: 'bg-amber-500/10 border-amber-500/30 text-amber-200',
-  error: 'bg-wolf-red/10 border-wolf-red/40 text-foreground',
-  success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200',
+  info: "bg-wolf-surface/60 border-wolf-border/40 text-foreground",
+  warn: "bg-amber-500/10 border-amber-500/30 text-amber-200",
+  error: "bg-wolf-red/10 border-wolf-red/40 text-foreground",
+  success: "bg-emerald-500/10 border-emerald-500/30 text-emerald-200",
 };
 
-export function Notice({ tone = 'info', children }: { tone?: NoticeTone; children: ReactNode }) {
+export function Notice({ tone = "info", children }: { tone?: NoticeTone; children: ReactNode }) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${NOTICE_TONE[tone]}`}>
+    <div
+      role={tone === "error" ? "alert" : "status"}
+      className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${NOTICE_TONE[tone]}`}
+    >
       {children}
     </div>
   );
@@ -49,7 +54,7 @@ export function Panel({
   icon,
   actions,
   children,
-  className = '',
+  className = "",
 }: {
   title: string;
   description?: string;
@@ -59,10 +64,15 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`rounded-3xl border border-wolf-border/40 bg-wolf-surface p-5 text-foreground sm:p-6 min-w-0 ${className}`}>
+    <section
+      className={`rounded-3xl border border-wolf-border/40 bg-wolf-surface p-5 text-foreground sm:p-6 min-w-0 ${className}`}
+    >
       <header className="flex items-start gap-3 mb-5">
         {icon && (
-          <div className="w-10 h-10 rounded-xl bg-wolf-surface flex items-center justify-center text-lg shrink-0" aria-hidden="true">
+          <div
+            className="w-10 h-10 rounded-xl bg-wolf-surface flex items-center justify-center text-lg shrink-0"
+            aria-hidden="true"
+          >
             {icon}
           </div>
         )}
@@ -77,10 +87,23 @@ export function Panel({
   );
 }
 
-export function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+export function Field({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
+      <label
+        htmlFor={id}
+        className="text-xs text-muted-foreground font-medium uppercase tracking-wide"
+      >
         {label}
       </label>
       {children}
@@ -104,7 +127,7 @@ export function ProgressBar({ value, label }: { value: number | null; label: str
     <div>
       <div className="flex justify-between text-xs text-muted-foreground mb-1.5">
         <span>{label}</span>
-        <span className="font-mono">{value === null ? '—' : `${value.toFixed(2)}%`}</span>
+        <span className="font-mono">{value === null ? "—" : `${value.toFixed(2)}%`}</span>
       </div>
       <div
         role="progressbar"
@@ -123,6 +146,11 @@ export function ProgressBar({ value, label }: { value: number | null; label: str
   );
 }
 
-export function Skeleton({ className = '' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-xl bg-wolf-surface/70 ${className}`} aria-hidden="true" />;
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      className={`animate-pulse rounded-xl bg-wolf-surface/70 ${className}`}
+      aria-hidden="true"
+    />
+  );
 }
