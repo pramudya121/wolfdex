@@ -34,7 +34,7 @@ export default function CurveChartPanel({
   activityUnavailable: boolean;
 }) {
   const [mode, setMode] = useState<ChartMode>("price");
-  const [currency, setCurrency] = useState<ChartCurrency>("usd");
+  const [currency, setCurrency] = useState<ChartCurrency>("native");
   const [timeframe, setTimeframe] = useState<ChartTimeframe>(CHART_TIMEFRAMES[0]);
   const [expanded, setExpanded] = useState(false);
   const chartRef = useRef<PriceChartHandle>(null);
@@ -79,7 +79,7 @@ export default function CurveChartPanel({
       : `${formatChartValue(value)} ${CHAIN_CONFIG.symbol}`;
   const currentNative = detail.priceWei ? Number(ethers.utils.formatEther(detail.priceWei)) : null;
   const current = currentNative !== null && scale > 0 ? currentNative * scale : null;
-  const change = activity
+  const change = activity && !activity.partial
     ? changePercentSince(activity.trades, detail.priceWei, nowSeconds() - 86_400)
     : null;
   const marketCap = weiToUsd(detail.virtualMarketCapWei, usdPerNative);
@@ -220,7 +220,7 @@ export default function CurveChartPanel({
           )}
         {activity && scale > 0 && candles.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-            No trades in the available activity window
+            {activity.partial ? "No trades in this recent snapshot" : "No trades in the available activity window"}
           </div>
         )}
       </div>
@@ -228,9 +228,11 @@ export default function CurveChartPanel({
         <span>Volume in {unit} · On-chain trades</span>
         <span>
           {activity
-            ? activity.tradesTruncated
-              ? `Partial history · latest ${activity.trades.length} trades within ${Math.round(activity.windowSeconds / 86400)}d`
-              : `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
+            ? activity.partial
+              ? "Recent snapshot · partial history"
+              : activity.tradesTruncated
+                ? `Partial history · latest ${activity.trades.length} trades within ${Math.round(activity.windowSeconds / 86400)}d`
+                : `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
             : activityUnavailable
               ? "Activity unavailable"
               : "Loading activity…"}

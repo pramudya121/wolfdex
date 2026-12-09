@@ -118,8 +118,9 @@ export default function LaunchTokenDetailView({
           <Notice tone="warn">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
-                Activity could not be loaded from the network. Chart and holder data may be
-                incomplete.
+                {activity?.partial
+                  ? "Full history and holder balances could not be loaded. The recent trade snapshot remains available."
+                  : "Activity could not be loaded from the network. Chart and holder data may be incomplete."}
               </span>
               <button
                 type="button"
@@ -132,9 +133,11 @@ export default function LaunchTokenDetailView({
           </Notice>
         </div>
       )}
-      {activityLoading && !activity && (
+      {activityLoading && (
         <p className="mt-5 text-sm text-muted-foreground" role="status">
-          Loading recent on-chain activity…
+          {activity
+            ? "Showing recent trades while full on-chain history and holder balances load…"
+            : "Loading recent on-chain activity…"}
         </p>
       )}
 

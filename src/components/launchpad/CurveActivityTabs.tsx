@@ -156,7 +156,11 @@ function TransactionsTable({
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No matching trades in the last 24 hours.</p>
+        <p className="text-sm text-muted-foreground">
+          {activity.partial
+            ? "No trades in this recent snapshot. Full history is still loading."
+            : "No matching trades in the last 24 hours."}
+        </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-xs">
@@ -257,22 +261,15 @@ function HoldersList({
           : "Loading holders…"}
       </p>
     );
+  if (activity.partial)
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        This quick snapshot includes trades only; holder balances arrive with the full on-chain
+        snapshot.
+      </p>
+    );
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid gap-2 sm:grid-cols-2 text-xs">
-        <div>
-          <dt className="text-muted-foreground">Minted supply</dt>
-          <dd className="font-mono">
-            {fmtTokens(activity.holderSupply, detail.decimals, 2)} {symbol}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Curve supply</dt>
-          <dd className="font-mono">
-            {fmtTokens(detail.curveTotalSupply, detail.decimals, 2)} {symbol}
-          </dd>
-        </div>
-      </dl>
       {activity.holders.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No positive balances found among recent recipients or the curve.

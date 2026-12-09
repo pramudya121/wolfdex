@@ -4,6 +4,7 @@ import { ethers } from 'ethers';
 import { CONTRACTS, isNativeToken, isWrappedNative, isWrapUnwrap, CHAIN_CONFIG, type TokenInfo } from '@/config/contracts';
 import { ROUTER_ABI, WETH_ABI, ERC20_ABI, FACTORY_ABI, PAIR_ABI, MULTICALL_ABI, AGGREGATOR_ABI } from '@/config/abis';
 import { getReadProvider } from '@/lib/rpc';
+import { assertLaunchpadLiquidityAllowed } from '@/lib/launchpad/chain';
 
 const DEFAULT_DEADLINE_MINUTES = 20;
 const DEFAULT_SLIPPAGE_BIPS = 50; // 0.5%
@@ -560,6 +561,7 @@ export function useDex(signer: ethers.Signer | null, address: string | null) {
   ) => {
     setLoading(true); setError(null); setTxHash(null);
     try {
+      await assertLaunchpadLiquidityAllowed([tokenA.address, tokenB.address]);
       const slippageBips = pctToBips(slippagePct);
       const router = getRouter();
       const deadline = getDeadline(deadlineMinutes);
