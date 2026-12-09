@@ -23,8 +23,12 @@ interface Tile {
 export default function CurveStatsRow({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
   const usdPerNative = useNativeUsdPrice();
   const since = nowSeconds() - DAY_SECONDS;
-  const change24h = activity ? changePercentSince(activity.trades, detail.priceWei, since) : null;
-  const volume24h = activity ? volumeWei(tradesSince(activity.trades, since)) : null;
+  const change24h = activity && !activity.partial
+    ? changePercentSince(activity.trades, detail.priceWei, since)
+    : null;
+  const volume24h = activity && !activity.partial
+    ? volumeWei(tradesSince(activity.trades, since))
+    : null;
   const windowDays = Math.round(ACTIVITY_WINDOW_SECONDS / DAY_SECONDS);
 
   const tiles: Tile[] = [
@@ -36,7 +40,10 @@ export default function CurveStatsRow({ detail, activity }: { detail: CurveDetai
     },
     { label: 'Price', value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)) },
     { label: '24h change', value: formatChange(change24h), className: changeClass(change24h) },
-    { label: 'Volume 24h', value: fmtUsdCompact(weiToUsd(volume24h, usdPerNative)) },
+    {
+      label: 'Volume 24h',
+      value: activity?.partial ? '—' : fmtUsdCompact(weiToUsd(volume24h, usdPerNative)),
+    },
     {
       label: 'Liquidity',
       value: fmtUsdCompact(weiToUsd(detail.realEthReserves, usdPerNative)),
@@ -44,8 +51,8 @@ export default function CurveStatsRow({ detail, activity }: { detail: CurveDetai
     },
     {
       label: 'Known holders',
-      value: activity ? String(activity.holders.length) : '—',
-      hint: `Recent ${windowDays}d sample`,
+      value: activity && !activity.partial ? String(activity.holders.length) : '—',
+      hint: activity?.partial ? 'Holder snapshot loading' : `Recent ${windowDays}d sample`,
     },
   ];
 

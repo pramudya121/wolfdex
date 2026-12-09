@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import useSWR from 'swr';
+import { getLaunchpadLiquidityStatus } from '@/lib/launchpad/chain';
 import { motion } from 'framer-motion';
 import { TOKENS, NATIVE_TOKEN, CONTRACTS, type TokenInfo, CHAIN_CONFIG, getTokenByAddress, isNativeToken } from '@/config/contracts';
 import { toast } from 'sonner';
@@ -41,6 +43,16 @@ export default function LiquidityPanel({ addLiquidity, removeLiquidity, getToken
   const [showModalB, setShowModalB] = useState(false);
   const [lastEdited, setLastEdited] = useState<'A' | 'B' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const launchpadStatus = useSWR(
+    tab === 'add'
+      ? ['launchpad-liquidity-status', tokenA.address.toLowerCase(), tokenB.address.toLowerCase()]
+      : null,
+    ([, first, second]: [string, string, string]) => getLaunchpadLiquidityStatus([first, second]),
+    { revalidateOnFocus: true },
+  );
+  const launchpadStatusPending = tab === 'add' && launchpadStatus.isLoading;
+  const launchpadStatusBlocked = Boolean(launchpadStatus.data && !launchpadStatus.data.allowed);
+  const launchpadStatusUnavailable = tab === 'add' && Boolean(launchpadStatus.error);
 
   const loadData = useCallback(async () => {
     if (!isConnected) return;
@@ -240,6 +252,22 @@ export default function LiquidityPanel({ addLiquidity, removeLiquidity, getToken
               </div>
             </div>
 
+            {launchpadStatusPending && (
+              <p className="mb-3 text-xs text-muted-foreground" role="status">
+                Checking bonding-curve graduation status…
+              </p>
+            )}
+            {launchpadStatusBlocked && (
+              <p className="mb-3 rounded-xl border border-wolf-gold/30 bg-wolf-gold/10 p-3 text-sm text-wolf-gold" role="alert">
+                This launchpad token is still on its bonding curve. It can enter an AMM pool only after graduation and migration.
+              </p>
+            )}
+            {launchpadStatusUnavailable && (
+              <p className="mb-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" role="alert">
+                Could not verify this token&apos;s launchpad status. Adding liquidity is paused until the status can be confirmed.
+              </p>
+            )}
+
             {/* AMM ratio readout */}
             {ratio && (
               <div className="rounded-xl bg-wolf-dark/40 p-3 border border-wolf-border/15 mb-3 text-xs">
@@ -432,10 +460,10 @@ export default function LiquidityPanel({ addLiquidity, removeLiquidity, getToken
         {/* Action button */}
         <button
           onClick={isConnected ? (tab === 'add' ? handleAdd : handleRemove) : onConnectClick}
-          disabled={isConnected && (loading || (tab === 'add' ? (!amountA || !amountB) : !liquidity))}
+          disabled={isConnected && (loading || (tab === 'add' ? (!amountA || !amountB || launchpadStatusPending || launchpadStatusBlocked || launchpadStatusUnavailable || !launchpadStatus.data) : !liquidity))}
           className="w-full py-4 rounded-2xl font-bold text-base wolf-btn-primary disabled:opacity-50 text-lg"
         >
-          {!isConnected ? 'Connect Wallet' : loading ? 'Processing...' : tab === 'add' ? 'Add Liquidity' : 'Remove Liquidity'}
+          {!isConnected ? 'Connect Wallet' : loading ? 'Processing...' : tab === 'add' ? launchpadStatusPending ? 'Checking token status…' : launchpadStatusBlocked ? 'Bonding curve active' : launchpadStatusUnavailable ? 'Status unavailable' : 'Add Liquidity' : 'Remove Liquidity'}
         </button>
 
         {/* Footer */}

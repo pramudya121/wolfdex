@@ -156,7 +156,11 @@ function TransactionsTable({
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No matching trades in the last 24 hours.</p>
+        <p className="text-sm text-muted-foreground">
+          {activity.partial
+            ? "No trades in this recent snapshot. Full history is still loading."
+            : "No matching trades in the last 24 hours."}
+        </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-xs">
@@ -255,6 +259,12 @@ function HoldersList({
         {activityUnavailable
           ? "Holder data is unavailable. Use Retry activity above."
           : "Loading holders…"}
+      </p>
+    );
+  if (activity.partial)
+    return (
+      <p className="text-sm text-muted-foreground" role="status">
+        This quick snapshot includes trades only; holder balances arrive with the full on-chain snapshot.
       </p>
     );
   return (

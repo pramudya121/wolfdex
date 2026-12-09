@@ -59,6 +59,42 @@ export const lpLockerAt = (runner?: Runner) =>
 export const isZeroAddress = (address?: string | null): boolean =>
   !address || address === AddressZero;
 
+export interface LaunchpadLiquidityStatus {
+  allowed: boolean;
+  launchpadToken: boolean;
+  graduated: boolean;
+}
+
+/** Identifies launchpad assets and prevents adding them to the AMM before curve migration completes. */
+export async function getLaunchpadLiquidityStatus(
+  tokenAddresses: string[],
+): Promise<LaunchpadLiquidityStatus> {
+  const candidates = [...new Set(tokenAddresses.map((address) => address.toLowerCase()))].filter(
+    (address) => ethers.utils.isAddress(address) && address !== AddressZero.toLowerCase(),
+  );
+  const tokenInfo = await Promise.all(
+    candidates.map(async (address) => {
+      const info = await factoryAt().getTokenInfo(ethers.utils.getAddress(address));
+      return { curve: String(info.curve ?? info[0] ?? AddressZero) };
+    }),
+  );
+  const curves = tokenInfo.map((info) => info.curve).filter((curve) => !isZeroAddress(curve));
+  if (curves.length === 0) return { allowed: true, launchpadToken: false, graduated: false };
+
+  const graduated = await Promise.all(curves.map((curve) => curveAt(curve).graduated()));
+  const allGraduated = graduated.every(Boolean);
+  return { allowed: allGraduated, launchpadToken: true, graduated: allGraduated };
+}
+
+export async function assertLaunchpadLiquidityAllowed(tokenAddresses: string[]): Promise<void> {
+  const status = await getLaunchpadLiquidityStatus(tokenAddresses);
+  if (!status.allowed) {
+    throw new Error(
+      "This token is still on its bonding curve. Liquidity can be added after graduation and migration.",
+    );
+  }
+}
+
 /** Applies a basis-point discount, e.g. discountBps(amount, 100) keeps 99%. */
 export function discountBps(amount: BigNumber, bps: number): BigNumber {
   return amount.mul(BPS - bps).div(BPS);
@@ -524,6 +560,8 @@ export interface CurveActivity {
   headBlock: number;
   /** True when the activity window contained more events than the client loads. */
   tradesTruncated: boolean;
+  /** True when trades came from the quick Supabase cache and holders are still unavailable. */
+  partial?: boolean;
 }
 
 const sortLogs = (logs: ethers.providers.Log[]) =>
@@ -531,6 +569,7 @@ const sortLogs = (logs: ethers.providers.Log[]) =>
 
 /** The LitVM RPC rejects eth_getLogs ranges above 3000 blocks, so long windows are fetched in chunks. */
 const MAX_LOG_BLOCK_RANGE = 3000;
+const RECENT_ACTIVITY_BLOCK_WINDOW = 12_000;
 const LOG_REQUEST_CONCURRENCY = 25;
 
 async function getMultiAddressLogsInChunks(
@@ -665,6 +704,34 @@ async function parseTradeLogs(
   });
 }
 
+const pendingTradeIndexHashes = new Set<string>();
+
+/** Persist a small verified-by-contract trade sample so later chart visits can hydrate from Supabase. */
+function indexRecentTrades(trades: CurveTrade[], token: string) {
+  if (typeof window === "undefined") return;
+  const hashes = [...new Set(trades.map((trade) => trade.txHash))]
+    .slice(-20)
+    .filter((hash) => !pendingTradeIndexHashes.has(hash));
+  if (hashes.length === 0) return;
+  hashes.forEach((hash) => pendingTradeIndexHashes.add(hash));
+
+  void Promise.all(
+    hashes.map(async (transactionHash) => {
+      try {
+        const response = await fetch("/api/public/launchpad-trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transactionHash, token }),
+        });
+        if (!response.ok) pendingTradeIndexHashes.delete(transactionHash);
+      } catch {
+        pendingTradeIndexHashes.delete(transactionHash);
+      }
+    }),
+  );
+  if (pendingTradeIndexHashes.size > 1_000) pendingTradeIndexHashes.clear();
+}
+
 /** Builds a bounded holder snapshot from recent transfer participants plus known holders. */
 async function fetchHolderSnapshot(
   token: string,
@@ -729,6 +796,7 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     (log) => log.address.toLowerCase() === token.toLowerCase(),
   );
   const trades = await parseTradeLogs(provider, sortLogs(tradeLogs).slice(-MAX_ACTIVITY_LOGS));
+  indexRecentTrades(trades, token);
   const holderData = await fetchHolderSnapshot(token, curve, transferLogs, range.latest);
 
   return {
@@ -739,6 +807,33 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
     holderBlock: holderData.holderBlock,
     windowSeconds: ACTIVITY_WINDOW_SECONDS,
     headBlock: range.latest,
+  };
+}
+
+/** Fetches a short recent block window so the chart can render before full history and holders load. */
+export async function fetchRecentCurveActivity(curve: string, token: string): Promise<CurveActivity> {
+  const provider = getReadProvider();
+  const latest = await provider.getBlockNumber();
+  const fromBlock = Math.max(0, latest - RECENT_ACTIVITY_BLOCK_WINDOW + 1);
+  const logs = await getLogsInChunks(
+    provider,
+    { address: curve, topics: [TRADE_TOPICS] },
+    fromBlock,
+    latest,
+  );
+  const recentLogs = sortLogs(logs).slice(-50);
+  const trades = await parseTradeLogs(provider, recentLogs);
+  indexRecentTrades(trades, token);
+
+  return {
+    trades,
+    tradesTruncated: logs.length > recentLogs.length,
+    holders: [],
+    holderSupply: ethers.BigNumber.from(0),
+    holderBlock: null,
+    windowSeconds: ACTIVITY_WINDOW_SECONDS,
+    headBlock: latest,
+    partial: true,
   };
 }
 
@@ -769,18 +864,7 @@ export async function syncCurveTrades(
     ),
   ]);
   const fresh = await parseTradeLogs(provider, sortLogs(tradeLogs));
-  if (typeof window !== "undefined" && fresh.length > 0) {
-    const transactionHashes = [...new Set(fresh.slice(-20).map((trade) => trade.txHash))];
-    void Promise.all(
-      transactionHashes.map((transactionHash) =>
-        fetch("/api/public/launchpad-trades", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transactionHash, token }),
-        }).catch(() => undefined),
-      ),
-    );
-  }
+  indexRecentTrades(fresh, token);
   const seen = new Set(current.trades.map(tradeKey));
   const trades = [...current.trades, ...fresh.filter((trade) => !seen.has(tradeKey(trade)))].slice(
     -MAX_LIVE_TRADES,
