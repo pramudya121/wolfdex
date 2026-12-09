@@ -25,6 +25,7 @@ import Sparkline from './market/Sparkline';
 import TerminalChart from './TerminalChart';
 import RecentTrades from './market/RecentTrades';
 import TokenPools from './market/TokenPools';
+import TopHolders from './market/TopHolders';
 import SwapCard from './SwapCard';
 
 interface OnChain {
@@ -43,7 +44,12 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
   const { token: market, loading: marketLoading, refresh, nativeUsd, snapshotToken } = useMarketToken(address);
   const social = useMarketSocial();
   const stats = usePairStats(market?.pair ?? null);
-  const { holders, loading: holdersLoading } = useTokenHolders(address);
+  const {
+    holders,
+    loading: holdersLoading,
+    error: holdersError,
+    refresh: refreshHolders,
+  } = useTokenHolders(address);
 
   const [chain, setChain] = useState<OnChain | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -268,8 +274,8 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
             : undefined}
         />
         <Stat
-          label="Holders (est.)"
-          value={holders !== null ? fmt(holders, 0) : holdersLoading ? '…' : '—'}
+          label="Top holders indexed"
+          value={holders.length > 0 ? fmt(holders.length, 0) : holdersLoading ? '…' : '—'}
         />
         <Stat
           label="Your balance"
@@ -342,14 +348,22 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
         </div>
       </div>
 
-      {/* Trades + pools */}
+      {/* Trades, pools, and cached holder snapshot */}
       <div className="mt-5 grid min-w-0 lg:grid-cols-3 gap-4 sm:gap-5 items-start">
-        <div className="min-w-0 lg:col-span-2">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <RecentTrades
             pair={market?.pair ?? null}
             tokenAddress={address}
             symbol={symbol}
             decimals={decimals}
+          />
+          <TopHolders
+            holders={holders}
+            loading={holdersLoading}
+            error={holdersError}
+            symbol={symbol}
+            decimals={decimals}
+            onRefresh={refreshHolders}
           />
         </div>
         <TokenPools tokenAddress={address} symbol={symbol} decimals={decimals} knownPair={market?.pair ?? null} />

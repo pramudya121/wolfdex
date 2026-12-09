@@ -69,17 +69,17 @@ function isExplorerLog(value: unknown): value is ExplorerLog {
   );
 }
 
-async function readStored(pair: string, offset: number) {
+async function readStored(pair: string, offset: number, recent = false) {
   const { data, error, count } = await db
     .from("pair_swap_events")
     .select("block_number, block_timestamp, transaction_hash, log_index, data, topics", {
-      count: "exact",
+      count: recent ? undefined : "exact",
     })
     .eq("chain_id", CHAIN_ID)
     .eq("pair_address", pair)
-    .order("block_number", { ascending: true })
-    .order("log_index", { ascending: true })
-    .range(offset, offset + PAGE_SIZE - 1);
+    .order("block_number", { ascending: !recent })
+    .order("log_index", { ascending: !recent })
+    .range(offset, offset + (recent ? 99 : PAGE_SIZE - 1));
   if (error) throw error;
   const items = (data ?? []).map((row) => ({
     block_number: row.block_number,
@@ -92,7 +92,7 @@ async function readStored(pair: string, offset: number) {
   return {
     items,
     totalCount: count ?? items.length,
-    nextOffset: items.length === PAGE_SIZE ? offset + PAGE_SIZE : null,
+    nextOffset: items.length === (recent ? 100 : PAGE_SIZE) ? offset + items.length : null,
   };
 }
 
@@ -190,16 +190,17 @@ async function handleGet(request: Request) {
   const pair = url.searchParams.get("pair");
   const offsetParam = url.searchParams.get("offset") ?? "0";
   const offset = Number(offsetParam);
+  const recent = url.searchParams.get("recent") === "1";
   if (
     !isPair(pair) ||
     !/^\d+$/.test(offsetParam) ||
     !Number.isSafeInteger(offset) ||
-    offset > 10_000_000
+    offset > (recent ? 0 : 10_000_000)
   ) {
     return json(400, { error: "A valid pair and offset are required." });
   }
   try {
-    const result = await readStored(pair.toLowerCase(), offset);
+    const result = await readStored(pair.toLowerCase(), offset, recent);
     return json(200, result);
   } catch {
     return json(503, { error: "Could not load stored on-chain history." });

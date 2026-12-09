@@ -83,6 +83,69 @@ export function usePairTrades(
       setLoading(true);
       setError(null);
       try {
+        try {
+          const cachedResponse = await fetch(
+            `/api/public/pair-history?pair=${encodeURIComponent(pairAddress)}&recent=1`,
+          );
+          if (cachedResponse.ok) {
+            const cachedPage = (await cachedResponse.json()) as {
+              items?: Array<{
+                block_number: string | number;
+                block_timestamp: string;
+                transaction_hash: string;
+                data: string;
+                topics: Array<string | null>;
+              }>;
+            };
+            const pairInfoProvider = getReadProvider();
+            const pairInfo = new ethers.Contract(pairAddress, PAIR_ABI, pairInfoProvider);
+            const token0Address = String(await pairInfo.token0()).toLowerCase();
+            const tokenIsToken0 = token0Address === tokenAddress.toLowerCase();
+            const cachedTrades: Trade[] = (cachedPage.items ?? []).flatMap((item) => {
+              try {
+                const [a0In, a1In, a0Out, a1Out] = ethers.utils.defaultAbiCoder.decode(
+                  ["uint256", "uint256", "uint256", "uint256"],
+                  item.data,
+                ) as [ethers.BigNumber, ethers.BigNumber, ethers.BigNumber, ethers.BigNumber];
+                const tokenIn = tokenIsToken0 ? a0In : a1In;
+                const tokenOut = tokenIsToken0 ? a0Out : a1Out;
+                const nativeIn = tokenIsToken0 ? a1In : a0In;
+                const nativeOut = tokenIsToken0 ? a1Out : a0Out;
+                const tokenAmount = Number(
+                  ethers.utils.formatUnits(
+                    tokenOut.gt(tokenIn) ? tokenOut : tokenIn,
+                    tokenDecimals,
+                  ),
+                );
+                const nativeAmount = Number(
+                  ethers.utils.formatUnits(nativeOut.gt(nativeIn) ? nativeOut : nativeIn, 18),
+                );
+                const accountTopic = item.topics?.[2] ?? "";
+                const account = /^0x[0-9a-f]{64}$/i.test(accountTopic)
+                  ? `0x${accountTopic.slice(-40)}`
+                  : "";
+                if (!Number.isFinite(tokenAmount) || tokenAmount <= 0) return [];
+                return [
+                  {
+                    hash: item.transaction_hash,
+                    block: Number(item.block_number),
+                    ts: Math.floor(Date.parse(item.block_timestamp) / 1000) || 0,
+                    side: tokenOut.gt(tokenIn) ? ("buy" as const) : ("sell" as const),
+                    tokenAmount,
+                    nativeAmount,
+                    price: nativeAmount > 0 ? nativeAmount / tokenAmount : 0,
+                    account,
+                  },
+                ];
+              } catch {
+                return [];
+              }
+            });
+            if (cachedTrades.length > 0) setTrades(cachedTrades.slice(0, limit));
+          }
+        } catch {
+          // Supabase cache is an accelerator; fall back to direct chain reads.
+        }
         const provider = getReadProvider();
         const pair = new ethers.Contract(pairAddress, PAIR_ABI, provider);
         const head = await provider.getBlockNumber();

@@ -1,7 +1,7 @@
-import { CHAIN_CONFIG, CONTRACTS } from '@/config/contracts';
-import { useDexContext } from '@/context/DexContext';
-import { useContractOwner } from '@/hooks/useLaunchpad';
-import { sameAddress } from '@/lib/launchpad/format';
+import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
+import { useDexContext } from "@/context/DexContext";
+import { useContractOwner } from "@/hooks/useLaunchpad";
+import { sameAddress } from "@/lib/launchpad/format";
 
 export function useLaunchpadAdmin() {
   const { wallet } = useDexContext();
@@ -16,8 +16,8 @@ export function useLaunchpadAdmin() {
     factory: owns(factory.data),
     fees: owns(fees.data),
     referrals: owns(referrals.data),
-    'lp-locker': owns(locker.data),
-    'anti-bot': owns(antiBot.data),
+    "lp-locker": owns(locker.data),
+    "anti-bot": owns(antiBot.data),
   };
   return { access, isAdmin: Object.values(access).some(Boolean) };
 }

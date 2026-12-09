@@ -57,7 +57,8 @@ function TrendList({
                     {token.name || token.symbol || "Unknown token"}
                   </span>
                   <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    {token.symbol || "—"} · {token.marketCapWei && nativeUsd > 0
+                    {token.symbol || "—"} ·{" "}
+                    {token.marketCapWei && nativeUsd > 0
                       ? `$${fmtAmount(Number(ethers.utils.formatEther(token.marketCapWei)) * nativeUsd, 2)}`
                       : "USD unavailable"}
                   </span>
@@ -84,7 +85,11 @@ function TrendList({
   );
 }
 
-export default function LaunchpadTrendingPanel({ tokens, logos, nativeUsd }: LaunchpadTrendingPanelProps) {
+export default function LaunchpadTrendingPanel({
+  tokens,
+  logos,
+  nativeUsd,
+}: LaunchpadTrendingPanelProps) {
   const measured = tokens.filter((token) => token.change24hPercent !== null);
   const gainers = [...measured]
     .filter((token) => (token.change24hPercent ?? 0) >= 0)
@@ -140,9 +145,27 @@ export default function LaunchpadTrendingPanel({ tokens, logos, nativeUsd }: Lau
         )}
       </div>
       <div className="grid gap-3 md:grid-cols-3">
-        <TrendList title="Top gainers · 24h" tokens={gainers} logos={logos} direction="up" nativeUsd={nativeUsd} />
-        <TrendList title="Top decliners · 24h" tokens={decliners} logos={logos} direction="down" nativeUsd={nativeUsd} />
-        <TrendList title="Most traded · 24h" tokens={active} logos={logos} direction="active" nativeUsd={nativeUsd} />
+        <TrendList
+          title="Top gainers · 24h"
+          tokens={gainers}
+          logos={logos}
+          direction="up"
+          nativeUsd={nativeUsd}
+        />
+        <TrendList
+          title="Top decliners · 24h"
+          tokens={decliners}
+          logos={logos}
+          direction="down"
+          nativeUsd={nativeUsd}
+        />
+        <TrendList
+          title="Most traded · 24h"
+          tokens={active}
+          logos={logos}
+          direction="active"
+          nativeUsd={nativeUsd}
+        />
       </div>
     </section>
   );

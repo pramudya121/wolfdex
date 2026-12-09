@@ -289,6 +289,12 @@ export default function TerminalChart({
     setInterval(v);
     if (v >= 86400) setRange((r) => (r === 0 ? r : Math.max(r, 86_400)));
   };
+  const placeholderStyle = fullscreen
+    ? { minHeight: "calc(100vh - 12rem)" }
+    : compactOnMobile
+      ? undefined
+      : { minHeight: height };
+  const placeholderClassName = `rounded-xl bg-wolf-surface/40 border border-wolf-border/30 flex items-center justify-center text-center text-xs text-muted-foreground ${compactOnMobile && !fullscreen ? "min-h-[300px] sm:min-h-[420px] lg:min-h-[500px]" : ""}`;
 
   return (
     <div className={fullscreen ? "fixed inset-0 z-50 overflow-auto bg-background p-4" : "w-full"}>
@@ -403,11 +409,11 @@ export default function TerminalChart({
           Failed to load price history: {error}
         </div>
       ) : loading && candles.length === 0 ? (
-        <div className="rounded-xl bg-wolf-surface/40 border border-wolf-border/30 p-12 text-center text-xs text-muted-foreground">
+        <div className={`${placeholderClassName} p-12`} style={placeholderStyle}>
           Indexing on-chain Swap events…
         </div>
       ) : candles.length === 0 ? (
-        <div className="rounded-xl bg-wolf-surface/40 border border-wolf-border/30 p-12 text-center text-xs text-muted-foreground">
+        <div className={`${placeholderClassName} p-12`} style={placeholderStyle}>
           No swaps in the recent window — check back after some trades land.
         </div>
       ) : (
