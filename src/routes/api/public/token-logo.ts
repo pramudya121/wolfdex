@@ -2,13 +2,18 @@ import { ethers } from "ethers";
 import { createFileRoute } from "@tanstack/react-router";
 import { CONTRACTS, CHAIN_CONFIG } from "@/config/contracts";
 import { LAUNCHPAD_FACTORY_ABI } from "@/config/launchpadAbis";
+import { tokenAddressFromMetadataResource } from "@/lib/launchpad/socialLinks";
 import {
   verifyWalletAuthorization,
   type WalletAuthorizationPurpose,
 } from "@/lib/walletAuthorization";
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024;
-const PURPOSES = new Set<WalletAuthorizationPurpose>(["token-logo-upload", "ecosystem-dapp"]);
+const PURPOSES = new Set<WalletAuthorizationPurpose>([
+  "token-logo-upload",
+  "launchpad-metadata",
+  "ecosystem-dapp",
+]);
 const OWNABLE_ABI = ["function owner() view returns (address)"];
 const MAX_REQUEST_BYTES = MAX_LOGO_BYTES + 64 * 1024;
 
@@ -166,8 +171,14 @@ async function handle(request: Request) {
   if (purpose === "ecosystem-dapp" && resource !== "ecosystem") {
     return json(400, { error: "Invalid upload target." });
   }
-  if (purpose === "token-logo-upload" && !ethers.utils.isAddress(resource)) {
-    return json(400, { error: "Invalid token address." });
+  const tokenAddress =
+    purpose === "launchpad-metadata"
+      ? tokenAddressFromMetadataResource(resource)
+      : purpose === "token-logo-upload" && ethers.utils.isAddress(resource)
+        ? ethers.utils.getAddress(resource)
+        : null;
+  if (purpose !== "ecosystem-dapp" && !tokenAddress) {
+    return json(400, { error: "Invalid token address or metadata signature." });
   }
 
   const signer = verifyWalletAuthorization(authorization, purpose, origin.origin, resource);
@@ -177,7 +188,7 @@ async function handle(request: Request) {
     const allowed = await verifyUploadAuthority(
       purpose,
       signer,
-      purpose === "token-logo-upload" ? ethers.utils.getAddress(resource) : resource,
+      purpose === "ecosystem-dapp" ? resource : tokenAddress!,
     );
     if (!allowed) return json(403, { error: "This wallet is not authorized to upload this logo." });
   } catch {

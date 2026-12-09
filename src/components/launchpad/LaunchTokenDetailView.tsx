@@ -97,9 +97,10 @@ export default function LaunchTokenDetailView({
     );
   }
 
-  const logo =
-    registryTokens.find((r) => r.address.toLowerCase() === detail.token.toLowerCase())?.logo_url ??
-    FALLBACK_TOKEN_LOGO;
+  const registryToken = registryTokens.find(
+    (r) => r.address.toLowerCase() === detail.token.toLowerCase(),
+  );
+  const logo = registryToken?.logo_url ?? FALLBACK_TOKEN_LOGO;
   const refresh = () => {
     void mutate();
     void mutateActivity();
@@ -119,7 +120,7 @@ export default function LaunchTokenDetailView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
                 {activity?.partial
-                  ? "Full history and holder balances could not be loaded. The recent trade snapshot remains available."
+                  ? "The bounded RPC snapshot could not be loaded. Cached trades and the live-price baseline remain available."
                   : "Activity could not be loaded from the network. Chart and holder data may be incomplete."}
               </span>
               <button
@@ -135,23 +136,38 @@ export default function LaunchTokenDetailView({
       )}
       {activityLoading && (
         <p className="mt-5 text-sm text-muted-foreground" role="status">
-          {activity
-            ? "Showing recent trades while full on-chain history and holder balances load…"
-            : "Loading recent on-chain activity…"}
+          {activity?.partial
+            ? "Cached trades and the live-price baseline are available while a bounded on-chain snapshot loads…"
+            : activity
+              ? "Refreshing bounded on-chain activity in the background…"
+              : "Loading cached trades and the live-price baseline…"}
         </p>
       )}
 
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <CurveChartPanel detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
-          <CurveActivityTabs detail={detail} activity={activity} activityUnavailable={Boolean(activityError) && !activity && !activityLoading} />
+          <CurveChartPanel
+            detail={detail}
+            activity={activity}
+            activityUnavailable={Boolean(activityError) && !activity && !activityLoading}
+          />
+          <CurveActivityTabs
+            detail={detail}
+            activity={activity}
+            activityUnavailable={Boolean(activityError) && !activity && !activityLoading}
+          />
         </div>
         <aside
           aria-label="Trade and token details"
           className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20"
         >
           <CurveTradePanel detail={detail} onTraded={refresh} initialBuyAmount={initialBuyAmount} />
-          <CurveInfoCard detail={detail} trades={activity?.trades} logo={logo} />
+          <CurveInfoCard
+            detail={detail}
+            trades={activity?.trades}
+            logo={logo}
+            socialLinks={registryToken?.social_links}
+          />
           <CurveReferralCard detail={detail} />
         </aside>
       </div>

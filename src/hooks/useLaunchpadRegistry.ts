@@ -7,6 +7,8 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { TokenInfo } from "@/config/contracts";
 import { uploadLogoWithWallet } from "@/lib/logoUpload";
+import type { LaunchpadSocialLinks } from "@/lib/launchpad/socialLinks";
+import type { WalletAuthorization } from "@/lib/walletAuthorization";
 
 export interface RegistryToken {
   address: string;
@@ -14,6 +16,7 @@ export interface RegistryToken {
   symbol: string;
   decimals: number;
   logo_url: string | null;
+  social_links?: unknown;
   creator: string | null;
   verified?: boolean;
 }
@@ -34,11 +37,16 @@ export async function uploadTokenLogo(
   return uploadLogoWithWallet(file, signer, "token-logo-upload", tokenAddress);
 }
 
-export async function registerToken(transactionHash: string, logoUrl: string | null) {
+export async function registerToken(
+  transactionHash: string,
+  logoUrl: string | null,
+  socialLinks: LaunchpadSocialLinks,
+  authorization: WalletAuthorization | null,
+) {
   const response = await fetch("/api/public/launchpad-token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transactionHash, logoUrl }),
+    body: JSON.stringify({ transactionHash, logoUrl, socialLinks, authorization }),
   });
   const result = (await response.json().catch(() => ({}))) as {
     error?: string;

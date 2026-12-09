@@ -158,7 +158,7 @@ function TransactionsTable({
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {activity.partial
-            ? "No trades in this recent snapshot. Full history is still loading."
+            ? "No trades in the cached snapshot. Bounded on-chain activity is still loading."
             : "No matching trades in the last 24 hours."}
         </p>
       ) : (

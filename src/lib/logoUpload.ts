@@ -13,7 +13,10 @@ type MessageSigner = {
 export async function uploadLogoWithWallet(
   file: File,
   signer: MessageSigner,
-  purpose: Extract<WalletAuthorizationPurpose, "token-logo-upload" | "ecosystem-dapp">,
+  purpose: Extract<
+    WalletAuthorizationPurpose,
+    "token-logo-upload" | "launchpad-metadata" | "ecosystem-dapp"
+  >,
   resource: string,
 ): Promise<string> {
   const address = await signer.getAddress();
@@ -30,7 +33,10 @@ export async function uploadLogoWithWallet(
 export async function uploadSignedLogo(
   file: File,
   authorization: WalletAuthorization,
-  purpose: Extract<WalletAuthorizationPurpose, "token-logo-upload" | "ecosystem-dapp">,
+  purpose: Extract<
+    WalletAuthorizationPurpose,
+    "token-logo-upload" | "launchpad-metadata" | "ecosystem-dapp"
+  >,
 ): Promise<string> {
   const form = new FormData();
   form.append("file", file);

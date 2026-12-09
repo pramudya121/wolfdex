@@ -1,13 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { ethers, type ContractReceipt } from "ethers";
 import { useNavigate } from "@tanstack/react-router";
+import { useSWRConfig } from "swr";
 import { ChevronLeft, ChevronRight, ImagePlus, Rocket } from "lucide-react";
 import { toast } from "sonner";
 import { useDexContext } from "@/context/DexContext";
 import { CHAIN_CONFIG } from "@/config/contracts";
 import { useCustomTokens } from "@/hooks/useCustomTokens";
 import { registerToken } from "@/hooks/useLaunchpadRegistry";
-import { uploadLogoWithWallet } from "@/lib/logoUpload";
+import { uploadSignedLogo } from "@/lib/logoUpload";
+import {
+  launchpadMetadataResource,
+  normalizeLaunchpadSocialLinks,
+  type LaunchpadSocialLinks,
+} from "@/lib/launchpad/socialLinks";
+import { createWalletAuthorization, type WalletAuthorization } from "@/lib/walletAuthorization";
 import { useFactoryInfo } from "@/hooks/useLaunchpad";
 import { factoryAt, fetchTokenMeta, findTokenCreated } from "@/lib/launchpad/chain";
 import { sendLaunchpadTx } from "@/lib/launchpad/tx";
@@ -17,14 +24,27 @@ import LaunchPreview from "./LaunchPreview";
 import { FALLBACK_TOKEN_LOGO, Notice, inputClass, secondaryButtonClass } from "./ui";
 
 const STEPS = [
-  { title: "Basic info", detail: "Identity of your token" },
+  { title: "Basic info", detail: "Identity and links" },
   { title: "Tokenomics", detail: "Contract settings" },
   { title: "Advanced", detail: "Initial purchase" },
   { title: "Review & deploy", detail: "Final check before deploy" },
 ];
 
+const SOCIAL_FIELDS: Array<{
+  key: keyof LaunchpadSocialLinks;
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "website", label: "Website", placeholder: "https://your-project.com" },
+  { key: "x", label: "X / Twitter", placeholder: "https://x.com/your-project" },
+  { key: "telegram", label: "Telegram", placeholder: "https://t.me/your-community" },
+  { key: "discord", label: "Discord", placeholder: "https://discord.gg/your-community" },
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/your-project" },
+];
+
 export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => void }) {
   const navigate = useNavigate();
+  const { mutate } = useSWRConfig();
   const { wallet, setShowWalletModal } = useDexContext();
   const { addToken } = useCustomTokens();
   const { data: factory, mutate: refreshFactory } = useFactoryInfo();
@@ -32,17 +52,24 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [socialInput, setSocialInput] = useState<LaunchpadSocialLinks>({});
   const [initialBuy, setInitialBuy] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmedHash, setConfirmedHash] = useState<string | null>(null);
   const cleanName = name.trim();
   const cleanSymbol = symbol.trim().toUpperCase();
+  const socialLinkCount = Object.values(socialInput).filter((value) => value?.trim()).length;
 
   const validateDetails = () => {
     if (cleanName.length < 2 || cleanName.length > 32)
       return "Token name must contain 2–32 characters.";
     if (cleanSymbol.length < 2 || cleanSymbol.length > 11 || !/^[A-Z0-9]+$/.test(cleanSymbol))
       return "Symbol must contain 2–11 letters or numbers.";
+    try {
+      normalizeLaunchpadSocialLinks(socialInput);
+    } catch (error) {
+      return error instanceof Error ? error.message : "Check the social links and try again.";
+    }
     return null;
   };
   const validateBuy = () => {
@@ -109,21 +136,37 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
       const meta = await fetchTokenMeta(token).catch(() => null);
       const displayName = meta?.name ?? cleanName;
       const displaySymbol = meta?.symbol ?? cleanSymbol;
+      const socialLinks = normalizeLaunchpadSocialLinks(socialInput);
+      let authorization: WalletAuthorization | null = null;
       let logoUrl: string | null = null;
       let logoUploadFailed = false;
-      if (logoFile) {
+      let registryUpdateFailed = false;
+      if (logoFile || Object.keys(socialLinks).length > 0) {
         try {
-          logoUrl = await uploadLogoWithWallet(logoFile, signer, "token-logo-upload", token);
+          const creatorAddress = await signer.getAddress();
+          authorization = await createWalletAuthorization(
+            signer,
+            creatorAddress,
+            "launchpad-metadata",
+            window.location.origin,
+            launchpadMetadataResource(token, socialLinks),
+          );
+        } catch {
+          registryUpdateFailed = true;
+        }
+      }
+      if (logoFile && authorization) {
+        try {
+          logoUrl = await uploadSignedLogo(logoFile, authorization, "launchpad-metadata");
         } catch {
           logoUploadFailed = true;
         }
       }
       try {
-        await registerToken(transactionHash, logoUrl);
+        await registerToken(transactionHash, logoUrl, socialLinks, authorization);
+        void mutate((key) => Array.isArray(key) && key[0] === "launchpad:tokens");
       } catch {
-        toast.warning(
-          "Token created, but registry update failed. The on-chain token remains available.",
-        );
+        registryUpdateFailed = true;
       }
       addToken({
         address: token,
@@ -135,9 +178,14 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
       onLaunched?.();
       toast.success("Token created", {
         description: initialBuy.trim()
-          ? "Review and confirm the optional initial purchase on the token page."
-          : `${displaySymbol} was created on the bonding curve.`,
+          ? "Your token is live. Review the quote and confirm the initial buy on its page."
+          : `${displaySymbol} was created and is available in the launchpad.`,
       });
+      if (registryUpdateFailed) {
+        toast.warning("Token is live, but its profile links or logo could not be saved.", {
+          description: "Your on-chain token remains available in the launchpad.",
+        });
+      }
       if (logoUploadFailed)
         toast.warning(
           "Token created, but its logo was not uploaded. You can still use the default logo.",
@@ -264,8 +312,8 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                       className="block w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-sky-600 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-sky-50"
                     />
                     <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      PNG, JPG, or WEBP · max 5 MB. You&apos;ll approve one wallet signature after
-                      the token is created.
+                      PNG, JPG, or WEBP · max 5 MB. Links and logo (if added) are saved after launch
+                      with one wallet signature.
                     </p>
                     {logoFile && (
                       <div className="mt-2 flex items-center justify-between gap-3 text-xs">
@@ -326,20 +374,38 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                   </p>
                 </div>
               </div>
-              <div>
-                <label htmlFor="launch-description" className="text-sm font-semibold">
-                  Description
-                </label>
-                <textarea
-                  id="launch-description"
-                  disabled
-                  placeholder="Description is not supported by the current contract or registry."
-                  className={`${inputClass} min-h-24 resize-y`}
-                />
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Descriptions cannot currently be saved.
+              <fieldset className="rounded-xl border border-wolf-border/50 p-4">
+                <legend className="px-1 text-sm font-semibold">
+                  Website &amp; social profiles
+                </legend>
+                <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
+                  Add the official links creators want shown with this token. Only secure HTTPS
+                  links are accepted; all fields are optional.
                 </p>
-              </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
+                    <div key={key}>
+                      <label htmlFor={`launch-social-${key}`} className="text-sm font-medium">
+                        {label}
+                      </label>
+                      <input
+                        id={`launch-social-${key}`}
+                        type="url"
+                        inputMode="url"
+                        autoComplete="url"
+                        maxLength={500}
+                        value={socialInput[key] ?? ""}
+                        onChange={(event) =>
+                          setSocialInput((current) => ({ ...current, [key]: event.target.value }))
+                        }
+                        placeholder={placeholder}
+                        disabled={submitting}
+                        className={inputClass}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </fieldset>
             </div>
           )}
           {step === 1 && (
@@ -382,8 +448,8 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                 </p>
               </div>
               <Notice>
-                Social links and protection settings are not configurable through the factory&apos;s
-                token creation function.
+                Social links are saved to the public token registry after launch. The initial buy is
+                a separate wallet transaction so you can review its live quote and limits first.
               </Notice>
             </div>
           )}
@@ -414,6 +480,12 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
                   <dt className="text-muted-foreground">Initial buy</dt>
                   <dd className="font-semibold">
                     {initialBuy.trim() ? `${initialBuy.trim()} ${CHAIN_CONFIG.symbol}` : "None"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Creator links</dt>
+                  <dd className="font-semibold">
+                    {socialLinkCount ? `${socialLinkCount} added` : "None"}
                   </dd>
                 </div>
               </dl>

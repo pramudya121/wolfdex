@@ -7,7 +7,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ACTIVITY_WINDOW_SECONDS,
   fetchCurveActivity,
-  fetchRecentCurveActivity,
   syncCurveTrades,
   type CurveActivity,
   type CurveTrade,
@@ -17,7 +16,6 @@ const ACTIVITY_REFRESH_MS = 60_000;
 const LIVE_TRADE_REFRESH_MS = 4_000;
 
 type ActivityKey = [string, string, string];
-type RecentActivityKey = [string, string, string];
 type CachedTradesKey = [string, string, string, number];
 type CachedTradeRow = {
   transaction_hash: unknown;
@@ -127,11 +125,6 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
     ([, c, t]: ActivityKey) => fetchCurveActivity(c, t),
     { refreshInterval: ACTIVITY_REFRESH_MS },
   );
-  const recent = useSWR(
-    curve && token ? ["launchpad:curve-recent", normalized(curve), normalized(token)] : null,
-    ([, c, t]: RecentActivityKey) => fetchRecentCurveActivity(c, t),
-    { revalidateOnFocus: false },
-  );
   const cached = useSWR(curve && token ? cachedTradesKey(curve, token) : null, fetchCachedTrades, {
     refreshInterval: 30_000,
     revalidateOnFocus: true,
@@ -173,14 +166,11 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
   );
 
   const cachedTrades = cached.data ?? [];
-  const recentTrades = recent.data?.trades ?? [];
   const data = activity.data
-    ? { ...activity.data, trades: mergeTrades(activity.data.trades, cachedTrades, recentTrades) }
-    : cachedTrades.length > 0
-      ? { ...cachedActivity(cachedTrades), trades: mergeTrades(cachedTrades, recentTrades) }
-      : recent.data
-        ? { ...recent.data, trades: mergeTrades(recentTrades, cachedTrades) }
-        : undefined;
+    ? { ...activity.data, trades: mergeTrades(activity.data.trades, cachedTrades) }
+    : !cached.isLoading
+      ? { ...cachedActivity(cachedTrades), trades: mergeTrades(cachedTrades) }
+      : undefined;
 
   return {
     ...activity,
