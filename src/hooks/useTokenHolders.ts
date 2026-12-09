@@ -1,72 +1,63 @@
-/**
- * useTokenHolders — estimated holder count for an ERC-20 token.
- *
- * Scans recent `Transfer` events over a bounded block window and counts
- * unique non-zero recipients. This is an estimate (only addresses that
- * received the token inside the window are seen), which is why the UI
- * labels it "est.". Cached in localStorage for 5 minutes.
- */
-import { useCallback, useEffect, useState } from 'react';
-import { ethers } from 'ethers';
-import { getReadProvider } from '@/lib/rpc';
+import { useCallback, useEffect, useState } from "react";
 
-const TRANSFER_ABI = [
-  'event Transfer(address indexed from, address indexed to, uint256 value)',
-];
+export interface TokenHolder {
+  address: string;
+  balanceRaw: string;
+  rank: number;
+}
 
-const LOOKBACK_BLOCKS = 8000;
-const CACHE_TTL = 300_000;
-const ZERO = '0x0000000000000000000000000000000000000000';
-
-const key = (token: string) => `wolfdex.holders.${token.toLowerCase()}.v1`;
+interface HolderResponse {
+  holders?: Array<{
+    holder_address: string;
+    balance_raw: string | number;
+    rank: number;
+  }>;
+}
 
 export function useTokenHolders(tokenAddress: string | null) {
-  const [holders, setHolders] = useState<number | null>(null);
-  const [transfers, setTransfers] = useState<number | null>(null);
+  const [holders, setHolders] = useState<TokenHolder[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchOnce = useCallback(async (force = false) => {
-    if (!tokenAddress) return;
-    if (!force && typeof window !== 'undefined') {
+  const fetchOnce = useCallback(
+    async (forceRefresh = false) => {
+      if (!tokenAddress || !/^0x[a-f\d]{40}$/i.test(tokenAddress)) {
+        setHolders([]);
+        return;
+      }
+      setLoading(true);
+      setError(null);
       try {
-        const raw = localStorage.getItem(key(tokenAddress));
-        if (raw) {
-          const c = JSON.parse(raw) as { holders: number; transfers: number; fetchedAt: number };
-          if (Date.now() - c.fetchedAt < CACHE_TTL) {
-            setHolders(c.holders); setTransfers(c.transfers);
-            return;
-          }
-        }
-      } catch { /* ignore */ }
-    }
-    setLoading(true);
-    try {
-      const provider = getReadProvider();
-      const c = new ethers.Contract(tokenAddress, TRANSFER_ABI, provider);
-      const head = await provider.getBlockNumber();
-      const logs = await c.queryFilter(c.filters.Transfer(), Math.max(0, head - LOOKBACK_BLOCKS), head);
-      const set = new Set<string>();
-      for (const log of logs) {
-        const to = String(log.args?.to ?? '').toLowerCase();
-        if (to && to !== ZERO) set.add(to);
+        const response = await fetch(
+          `/api/public/token-holders?token=${encodeURIComponent(tokenAddress)}${forceRefresh ? "&refresh=1" : ""}`,
+        );
+        if (!response.ok) throw new Error(`Holder data request failed (${response.status})`);
+        const payload = (await response.json()) as HolderResponse;
+        const rows = (payload.holders ?? []).flatMap((row) => {
+          const balanceRaw = String(row.balance_raw);
+          if (
+            !/^0x[a-f\d]{40}$/i.test(row.holder_address) ||
+            !/^\d+$/.test(balanceRaw) ||
+            !Number.isInteger(row.rank) ||
+            row.rank < 1
+          )
+            return [];
+          return [{ address: row.holder_address, balanceRaw, rank: row.rank }];
+        });
+        setHolders(rows);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not load top holders");
+      } finally {
+        setLoading(false);
       }
-      setHolders(set.size);
-      setTransfers(logs.length);
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem(key(tokenAddress), JSON.stringify({
-            holders: set.size, transfers: logs.length, fetchedAt: Date.now(),
-          }));
-        } catch { /* quota */ }
-      }
-    } catch {
-      setHolders(null); setTransfers(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [tokenAddress]);
+    },
+    [tokenAddress],
+  );
 
-  useEffect(() => { setHolders(null); setTransfers(null); fetchOnce(false); }, [fetchOnce]);
+  useEffect(() => {
+    setHolders([]);
+    void fetchOnce();
+  }, [fetchOnce]);
 
-  return { holders, transfers, loading, refresh: () => fetchOnce(true) };
+  return { holders, loading, error, refresh: () => fetchOnce(true) };
 }

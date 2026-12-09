@@ -33,6 +33,7 @@ import { Route as TokenAddressRouteImport } from './routes/token.$address'
 import { Route as ApiPublicLaunchpadTokenRouteImport } from './routes/api/public/launchpad-token'
 import { Route as ApiPublicLaunchpadTradesRouteImport } from './routes/api/public/launchpad-trades'
 import { Route as ApiPublicPairHistoryRouteImport } from './routes/api/public/pair-history'
+import { Route as ApiPublicTokenHoldersRouteImport } from './routes/api/public/token-holders'
 import { Route as ApiPublicTokenLogoRouteImport } from './routes/api/public/token-logo'
 
 const IndexRoute = IndexRouteImport.update({
@@ -156,6 +157,11 @@ const ApiPublicPairHistoryRoute = ApiPublicPairHistoryRouteImport.update({
   path: '/api/public/pair-history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicTokenHoldersRoute = ApiPublicTokenHoldersRouteImport.update({
+  id: '/api/public/token-holders',
+  path: '/api/public/token-holders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicTokenLogoRoute = ApiPublicTokenLogoRouteImport.update({
   id: '/api/public/token-logo',
   path: '/api/public/token-logo',
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
   '/api/public/pair-history': typeof ApiPublicPairHistoryRoute
+  '/api/public/token-holders': typeof ApiPublicTokenHoldersRoute
   '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRoutesByTo {
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
   '/api/public/pair-history': typeof ApiPublicPairHistoryRoute
+  '/api/public/token-holders': typeof ApiPublicTokenHoldersRoute
   '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRoutesById {
@@ -242,6 +250,7 @@ export interface FileRoutesById {
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
   '/api/public/pair-history': typeof ApiPublicPairHistoryRoute
+  '/api/public/token-holders': typeof ApiPublicTokenHoldersRoute
   '/api/public/token-logo': typeof ApiPublicTokenLogoRoute
 }
 export interface FileRouteTypes {
@@ -271,6 +280,7 @@ export interface FileRouteTypes {
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
     | '/api/public/pair-history'
+    | '/api/public/token-holders'
     | '/api/public/token-logo'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -298,6 +308,7 @@ export interface FileRouteTypes {
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
     | '/api/public/pair-history'
+    | '/api/public/token-holders'
     | '/api/public/token-logo'
   id:
     | '__root__'
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
     | '/api/public/pair-history'
+    | '/api/public/token-holders'
     | '/api/public/token-logo'
   fileRoutesById: FileRoutesById
 }
@@ -352,6 +364,7 @@ export interface RootRouteChildren {
   ApiPublicLaunchpadTokenRoute: typeof ApiPublicLaunchpadTokenRoute
   ApiPublicLaunchpadTradesRoute: typeof ApiPublicLaunchpadTradesRoute
   ApiPublicPairHistoryRoute: typeof ApiPublicPairHistoryRoute
+  ApiPublicTokenHoldersRoute: typeof ApiPublicTokenHoldersRoute
   ApiPublicTokenLogoRoute: typeof ApiPublicTokenLogoRoute
 }
 
@@ -525,6 +538,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicPairHistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/token-holders': {
+      id: '/api/public/token-holders'
+      path: '/api/public/token-holders'
+      fullPath: '/api/public/token-holders'
+      preLoaderRoute: typeof ApiPublicTokenHoldersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/token-logo': {
       id: '/api/public/token-logo'
       path: '/api/public/token-logo'
@@ -570,6 +590,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicLaunchpadTokenRoute: ApiPublicLaunchpadTokenRoute,
   ApiPublicLaunchpadTradesRoute: ApiPublicLaunchpadTradesRoute,
   ApiPublicPairHistoryRoute: ApiPublicPairHistoryRoute,
+  ApiPublicTokenHoldersRoute: ApiPublicTokenHoldersRoute,
   ApiPublicTokenLogoRoute: ApiPublicTokenLogoRoute,
 }
 export const routeTree = rootRouteImport

@@ -432,6 +432,23 @@ export function usePairOHLC(
         try {
           const provider = getReadProvider();
           const tokenDecimals = await getPairTokenDecimals(pairAddress, provider);
+          try {
+            const response = await fetch(
+              `/api/public/pair-history?pair=${encodeURIComponent(pairAddress)}&recent=1`,
+            );
+            if (response.ok) {
+              const recent = (await response.json()) as { items?: ExplorerLog[] };
+              const recentCandles = bucketize(
+                toExplorerPoints(recent.items ?? [], tokenDecimals[0], tokenDecimals[1], invert),
+                interval,
+              );
+              if (recentCandles.length > 0) {
+                setCandles((current) => mergeCandles(current, recentCandles));
+              }
+            }
+          } catch {
+            // Continue with the existing explorer and RPC history sources.
+          }
           const head = await provider.getBlockNumber();
           setLatestBlock(head);
           const currentCache = readCache(pairAddress, interval, invert);
