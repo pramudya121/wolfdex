@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { BigNumber } from "ethers";
 import { Grid2X2, List, Plus, Settings2 } from "lucide-react";
-import TextGenerateEffect from "@/components/dex/ui/TextGenerateEffect";
 import { useDexContext } from "@/context/DexContext";
 import { useLaunchpadAdmin } from "@/hooks/useLaunchpadAdmin";
 import { useFactoryInfo, useLaunchpadTokens, useLaunchpadTradeWindows } from "@/hooks/useLaunchpad";
@@ -138,19 +137,23 @@ export default function LaunchpadView() {
 
   return (
     <div className="relative mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 pb-20">
-      <header className="relative mb-10 text-center">
-        <div
-          className="spotlight pointer-events-none absolute -top-10 left-1/2 h-[260px] w-[600px] -translate-x-1/2"
-          aria-hidden="true"
-        />
-        <h1 className="wolf-gradient-text relative z-10 mb-3 text-4xl font-black sm:text-5xl">
-          MARKET WOLFDEX
-        </h1>
-        <p className="relative z-10 mx-auto max-w-xl text-muted-foreground">
-          <TextGenerateEffect
-            text="Launch a token on a bonding curve, trade it instantly, and follow it to graduation."
-            delay={0.3}
-          />
+      <header className="mb-7 flex flex-col gap-4 border-b border-wolf-border/30 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-pink">
+            <span className="size-1.5 rounded-full bg-wolf-green" aria-hidden="true" />
+            LitVM LiteForge · Launchpad
+          </p>
+          <h1 className="text-balance text-3xl font-black tracking-tight sm:text-4xl">
+            Discover new tokens
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Follow bonding curves from launch to graduation, compare live market data, and find your
+            next trade.
+          </p>
+        </div>
+        <p className="max-w-sm rounded-xl border border-wolf-border/30 bg-wolf-surface/50 px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:max-w-xs">
+          Token prices and progress are read from on-chain launchpad data. Recent activity may take
+          a moment to index.
         </p>
       </header>
 
@@ -183,12 +186,10 @@ export default function LaunchpadView() {
             <h2 id="market-heading" className="text-xl font-bold">
               Market
             </h2>
-            <p className="text-xs text-muted-foreground">
-              {visible.length} of {launches.length} launches ·{" "}
-              {filter === "trending"
-                ? "ranked by 24h change"
-                : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`}{" "}
-              · latest 30
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {isLoading && !tokens
+                ? "Loading the latest 30 launches…"
+                : `${visible.length} of ${launches.length} launches · ${filter === "trending" ? "ranked by 24h change" : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`} · latest 30`}
             </p>
           </div>
           <div className="flex items-center gap-2">
