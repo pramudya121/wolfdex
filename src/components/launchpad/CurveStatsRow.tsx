@@ -1,4 +1,4 @@
-import { useNativeUsdPrice } from '@/hooks/useLtcUsdPrice';
+import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import {
   changeClass,
   changePercentSince,
@@ -6,9 +6,13 @@ import {
   nowSeconds,
   tradesSince,
   volumeWei,
-} from '@/lib/launchpad/activity';
-import { ACTIVITY_WINDOW_SECONDS, type CurveActivity, type CurveDetail } from '@/lib/launchpad/chain';
-import { fmtUsd, fmtUsdCompact, weiToUsd } from '@/lib/launchpad/format';
+} from "@/lib/launchpad/activity";
+import {
+  ACTIVITY_WINDOW_SECONDS,
+  type CurveActivity,
+  type CurveDetail,
+} from "@/lib/launchpad/chain";
+import { fmtUsd, fmtUsdCompact, weiToUsd } from "@/lib/launchpad/format";
 
 const DAY_SECONDS = 86_400;
 
@@ -20,39 +24,48 @@ interface Tile {
   primary?: boolean;
 }
 
-export default function CurveStatsRow({ detail, activity }: { detail: CurveDetail; activity: CurveActivity | undefined }) {
+export default function CurveStatsRow({
+  detail,
+  activity,
+}: {
+  detail: CurveDetail;
+  activity: CurveActivity | undefined;
+}) {
   const usdPerNative = useNativeUsdPrice();
   const since = nowSeconds() - DAY_SECONDS;
-  const change24h = activity && !activity.partial
-    ? changePercentSince(activity.trades, detail.priceWei, since)
-    : null;
-  const volume24h = activity && !activity.partial
-    ? volumeWei(tradesSince(activity.trades, since))
-    : null;
-  const windowDays = Math.round(ACTIVITY_WINDOW_SECONDS / DAY_SECONDS);
+  const hasFullDay = activity && !activity.partial && activity.windowSeconds >= DAY_SECONDS;
+  const change24h = hasFullDay ? changePercentSince(activity.trades, detail.priceWei, since) : null;
+  const volume24h = hasFullDay ? volumeWei(tradesSince(activity.trades, since)) : null;
+  const holderSnapshotHint = !activity
+    ? "Loading snapshot"
+    : activity.partial
+      ? "Holder snapshot loading"
+      : activity.windowSeconds < DAY_SECONDS
+        ? `Recent ${Math.max(1, Math.floor(activity.windowSeconds / 3_600))}h snapshot`
+        : "Recent 24h sample";
 
   const tiles: Tile[] = [
     {
-      label: 'Market cap',
+      label: "Market cap",
       value: fmtUsdCompact(weiToUsd(detail.virtualMarketCapWei, usdPerNative)),
-      hint: 'Virtual curve',
+      hint: "Virtual curve",
       primary: true,
     },
-    { label: 'Price', value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)) },
-    { label: '24h change', value: formatChange(change24h), className: changeClass(change24h) },
+    { label: "Price", value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)) },
+    { label: "24h change", value: formatChange(change24h), className: changeClass(change24h) },
     {
-      label: 'Volume 24h',
-      value: activity?.partial ? '—' : fmtUsdCompact(weiToUsd(volume24h, usdPerNative)),
+      label: "Volume 24h",
+      value: activity?.partial ? "—" : fmtUsdCompact(weiToUsd(volume24h, usdPerNative)),
     },
     {
-      label: 'Liquidity',
+      label: "Liquidity",
       value: fmtUsdCompact(weiToUsd(detail.realEthReserves, usdPerNative)),
-      hint: 'Curve reserves',
+      hint: "Curve reserves",
     },
     {
-      label: 'Known holders',
-      value: activity && !activity.partial ? String(activity.holders.length) : '—',
-      hint: activity?.partial ? 'Holder snapshot loading' : `Recent ${windowDays}d sample`,
+      label: "Known holders",
+      value: activity && !activity.partial ? String(activity.holders.length) : "—",
+      hint: holderSnapshotHint,
     },
   ];
 
@@ -62,12 +75,14 @@ export default function CurveStatsRow({ detail, activity }: { detail: CurveDetai
         <div
           key={tile.label}
           className={`rounded-xl bg-wolf-surface/60 border px-3 py-2.5 min-w-0 ${
-            tile.primary ? 'border-wolf-red/40' : 'border-wolf-border/30'
+            tile.primary ? "border-wolf-red/40" : "border-wolf-border/30"
           }`}
         >
-          <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{tile.label}</dt>
+          <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">
+            {tile.label}
+          </dt>
           <dd
-            className={`font-bold mt-0.5 truncate font-mono ${tile.primary ? 'text-lg' : 'text-sm'} ${tile.className ?? ''}`}
+            className={`font-bold mt-0.5 truncate font-mono ${tile.primary ? "text-lg" : "text-sm"} ${tile.className ?? ""}`}
           >
             {tile.value}
           </dd>

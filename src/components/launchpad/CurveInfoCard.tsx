@@ -28,6 +28,11 @@ export default function CurveInfoCard({ detail, trades, logo, socialLinks }: Cur
       )
     : "—";
   const maxBuy = fmtEth(detail.maxBuyEth, 4);
+  const progressBps = detail.progress === null ? 0 : Math.round(detail.progress * 100);
+  const graduationTarget =
+    detail.realEthReserves && progressBps > 0
+      ? detail.realEthReserves.mul(10_000).div(progressBps)
+      : null;
   const statusText = detail.graduated
     ? "Graduated to the AMM."
     : detail.graduationReady
@@ -78,6 +83,22 @@ export default function CurveInfoCard({ detail, trades, logo, socialLinks }: Cur
       <div className="mt-4">
         <ProgressBar value={detail.progress} label="Bonding progress" />
       </div>
+      <dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-wolf-surface/60 p-3">
+        <div className="min-w-0">
+          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Raised</dt>
+          <dd className="mt-1 truncate font-mono text-sm font-semibold">
+            {fmtEth(detail.realEthReserves, 4)}
+          </dd>
+        </div>
+        <div className="min-w-0 text-right">
+          <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">
+            Graduation target
+          </dt>
+          <dd className="mt-1 truncate font-mono text-sm font-semibold">
+            {graduationTarget ? fmtEth(graduationTarget, 4) : "—"}
+          </dd>
+        </div>
+      </dl>
       <p className="text-xs text-muted-foreground mt-3">{statusText}</p>
       <TokenSocialLinks links={socialLinks} />
     </section>

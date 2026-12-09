@@ -205,7 +205,11 @@ export async function blockRangeForSeconds(provider: ethers.providers.Provider, 
     blocksSampled > 0 && head.timestamp > sample.timestamp
       ? (head.timestamp - sample.timestamp) / blocksSampled
       : 2;
-  return { latest, fromBlock: Math.max(0, latest - Math.ceil(seconds / secondsPerBlock)) };
+  return {
+    latest,
+    secondsPerBlock,
+    fromBlock: Math.max(0, latest - Math.ceil(seconds / secondsPerBlock)),
+  };
 }
 
 /** Reads 24-hour curve events for several tokens in shared block chunks. */
@@ -528,6 +532,7 @@ export async function fetchCurveDetail(token: string): Promise<CurveDetail | nul
 export const ACTIVITY_WINDOW_SECONDS = 1 * SECONDS_PER_DAY;
 const MAX_ACTIVITY_LOGS = 500;
 const MAX_HOLDER_CANDIDATES = 25;
+const MAX_DETAIL_ACTIVITY_BLOCKS = 3_000;
 const tokenEvents = new ethers.utils.Interface(LAUNCH_TOKEN_ABI);
 const TRANSFER_TOPIC = tokenEvents.getEventTopic("Transfer");
 
@@ -570,7 +575,6 @@ const sortLogs = (logs: ethers.providers.Log[]) =>
 
 /** The LitVM RPC rejects eth_getLogs ranges above 3000 blocks, so long windows are fetched in chunks. */
 const MAX_LOG_BLOCK_RANGE = 3000;
-const RECENT_ACTIVITY_BLOCK_WINDOW = 12_000;
 const LOG_REQUEST_CONCURRENCY = 25;
 
 async function getMultiAddressLogsInChunks(
@@ -785,11 +789,12 @@ async function fetchHolderSnapshot(
 export async function fetchCurveActivity(curve: string, token: string): Promise<CurveActivity> {
   const provider = getReadProvider();
   const range = await blockRangeForSeconds(provider, ACTIVITY_WINDOW_SECONDS);
+  const fromBlock = Math.max(range.fromBlock, range.latest - MAX_DETAIL_ACTIVITY_BLOCKS + 1);
   const activityLogs = await getMultiAddressLogsInChunks(
     provider,
     [curve, token],
     [[...TRADE_TOPICS, TRANSFER_TOPIC]],
-    range.fromBlock,
+    fromBlock,
     range.latest,
   );
   const tradeLogs = activityLogs.filter((log) => log.address.toLowerCase() === curve.toLowerCase());
@@ -800,44 +805,18 @@ export async function fetchCurveActivity(curve: string, token: string): Promise<
   indexRecentTrades(trades, token);
   const holderData = await fetchHolderSnapshot(token, curve, transferLogs, range.latest);
 
+  const windowSeconds = Math.min(
+    ACTIVITY_WINDOW_SECONDS,
+    Math.max(0, Math.round((range.latest - fromBlock) * range.secondsPerBlock)),
+  );
   return {
     trades,
-    tradesTruncated: tradeLogs.length > MAX_ACTIVITY_LOGS,
+    tradesTruncated: tradeLogs.length > MAX_ACTIVITY_LOGS || fromBlock > range.fromBlock,
     holders: holderData.holders,
     holderSupply: holderData.holderSupply,
     holderBlock: holderData.holderBlock,
-    windowSeconds: ACTIVITY_WINDOW_SECONDS,
+    windowSeconds,
     headBlock: range.latest,
-  };
-}
-
-/** Fetches a short recent block window so the chart can render before full history and holders load. */
-export async function fetchRecentCurveActivity(
-  curve: string,
-  token: string,
-): Promise<CurveActivity> {
-  const provider = getReadProvider();
-  const latest = await provider.getBlockNumber();
-  const fromBlock = Math.max(0, latest - RECENT_ACTIVITY_BLOCK_WINDOW + 1);
-  const logs = await getLogsInChunks(
-    provider,
-    { address: curve, topics: [TRADE_TOPICS] },
-    fromBlock,
-    latest,
-  );
-  const recentLogs = sortLogs(logs).slice(-50);
-  const trades = await parseTradeLogs(provider, recentLogs);
-  indexRecentTrades(trades, token);
-
-  return {
-    trades,
-    tradesTruncated: logs.length > recentLogs.length,
-    holders: [],
-    holderSupply: ethers.BigNumber.from(0),
-    holderBlock: null,
-    windowSeconds: ACTIVITY_WINDOW_SECONDS,
-    headBlock: latest,
-    partial: true,
   };
 }
 

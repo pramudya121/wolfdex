@@ -17,8 +17,8 @@ import { sendLaunchpadTx } from "@/lib/launchpad/tx";
 import { decodeRpcError } from "@/lib/rpc";
 import { Field, Notice, Panel, inputClass, primaryButtonClass, secondaryButtonClass } from "./ui";
 
-const QUICK_BUY_AMOUNTS = ["0.1", "0.5", "1"];
-const QUICK_SELL_PERCENTAGES = [25, 50, 100];
+const QUICK_BUY_AMOUNTS = ["0.1", "0.5", "1", "2"];
+const QUICK_SELL_PERCENTAGES = [25, 50, 75, 100];
 const SLIPPAGE_PRESETS = [0.5, 1, 3, 5];
 const DEFAULT_SLIPPAGE_PERCENT = 1;
 
@@ -272,6 +272,16 @@ export default function CurveTradePanel({
                 : detail.tradingEnabled
                   ? "Enabled"
                   : "Not enabled"}
+            </dd>
+          </div>
+          <div className="min-w-0 col-span-2">
+            <dt className="text-muted-foreground">Launch protection</dt>
+            <dd className="font-semibold">
+              {detail.antiSnipeActive
+                ? "Anti-sniping active"
+                : detail.cooldownSeconds && detail.cooldownSeconds > 0
+                  ? `${detail.cooldownSeconds}s trade cooldown`
+                  : "Standard curve protection"}
             </dd>
           </div>
         </dl>

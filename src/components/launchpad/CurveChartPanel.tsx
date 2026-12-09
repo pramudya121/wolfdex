@@ -52,9 +52,18 @@ export default function CurveChartPanel({
   const supply = detail.curveTotalSupply ?? detail.totalSupply;
   const supplyValue = supply ? Number(ethers.utils.formatUnits(supply, detail.decimals)) : 0;
   const scale = mode === "price" ? unitScale : unitScale * supplyValue;
+  const baselinePrice = detail.priceWei ? Number(ethers.utils.formatEther(detail.priceWei)) : 0;
+  const baselineTimestamp =
+    detail.launchTime && detail.launchTime > 0 ? detail.launchTime : nowSeconds();
   const candles = useMemo(
-    () => (scale > 0 ? buildCandles(trades ?? [], timeframe.seconds, scale) : []),
-    [trades, timeframe.seconds, scale],
+    () =>
+      scale > 0
+        ? buildCandles(trades ?? [], timeframe.seconds, scale, {
+            price: baselinePrice,
+            timestamp: baselineTimestamp,
+          })
+        : [],
+    [trades, timeframe.seconds, scale, baselinePrice, baselineTimestamp],
   );
   const volumes = useMemo(() => {
     const buckets = new Map<number, { time: number; value: number; color: string }>();
@@ -79,9 +88,10 @@ export default function CurveChartPanel({
       : `${formatChartValue(value)} ${CHAIN_CONFIG.symbol}`;
   const currentNative = detail.priceWei ? Number(ethers.utils.formatEther(detail.priceWei)) : null;
   const current = currentNative !== null && scale > 0 ? currentNative * scale : null;
-  const change = activity && !activity.partial
-    ? changePercentSince(activity.trades, detail.priceWei, nowSeconds() - 86_400)
-    : null;
+  const change =
+    activity && !activity.partial && activity.windowSeconds >= 86_400
+      ? changePercentSince(activity.trades, detail.priceWei, nowSeconds() - 86_400)
+      : null;
   const marketCap = weiToUsd(detail.virtualMarketCapWei, usdPerNative);
 
   const toggleFullscreen = async () => {
@@ -195,16 +205,6 @@ export default function CurveChartPanel({
           resetKey={`${mode}:${currency}:${timeframe.label}`}
           formatValue={formatValue}
         />
-        {!activity && (
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
-            role="status"
-          >
-            {activityUnavailable
-              ? "Chart activity is unavailable. Use Retry activity above."
-              : "Loading chart activity…"}
-          </div>
-        )}
         {activity && currency === "usd" && usdPerNative <= 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
             USD price unavailable right now. Select {CHAIN_CONFIG.symbol} to view native prices.
@@ -220,7 +220,9 @@ export default function CurveChartPanel({
           )}
         {activity && scale > 0 && candles.length === 0 && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-            {activity.partial ? "No trades in this recent snapshot" : "No trades in the available activity window"}
+            {activity.partial
+              ? "No trades in this recent snapshot"
+              : "No trades in the available activity window"}
           </div>
         )}
       </div>
@@ -229,10 +231,12 @@ export default function CurveChartPanel({
         <span>
           {activity
             ? activity.partial
-              ? "Recent snapshot · partial history"
-              : activity.tradesTruncated
-                ? `Partial history · latest ${activity.trades.length} trades within ${Math.round(activity.windowSeconds / 86400)}d`
-                : `History: last ${Math.round(activity.windowSeconds / 86400)} ${Math.round(activity.windowSeconds / 86400) === 1 ? "day" : "days"}`
+              ? "Cached trades · partial on-chain history"
+              : activity.windowSeconds < 86_400
+                ? `Bounded RPC snapshot · last ${Math.max(1, Math.floor(activity.windowSeconds / 3_600))}h`
+                : activity.tradesTruncated
+                  ? `Partial history · latest ${activity.trades.length} trades in 24h`
+                  : "History: last 24 hours"
             : activityUnavailable
               ? "Activity unavailable"
               : "Loading activity…"}

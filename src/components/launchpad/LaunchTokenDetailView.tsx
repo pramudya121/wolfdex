@@ -120,7 +120,7 @@ export default function LaunchTokenDetailView({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
                 {activity?.partial
-                  ? "Full history and holder balances could not be loaded. The recent trade snapshot remains available."
+                  ? "The bounded RPC snapshot could not be loaded. Cached trades and the live-price baseline remain available."
                   : "Activity could not be loaded from the network. Chart and holder data may be incomplete."}
               </span>
               <button
@@ -136,9 +136,11 @@ export default function LaunchTokenDetailView({
       )}
       {activityLoading && (
         <p className="mt-5 text-sm text-muted-foreground" role="status">
-          {activity
-            ? "Showing recent trades while full on-chain history and holder balances load…"
-            : "Loading recent on-chain activity…"}
+          {activity?.partial
+            ? "Cached trades and the live-price baseline are available while a bounded on-chain snapshot loads…"
+            : activity
+              ? "Refreshing bounded on-chain activity in the background…"
+              : "Loading cached trades and the live-price baseline…"}
         </p>
       )}
 
