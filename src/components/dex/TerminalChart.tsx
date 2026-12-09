@@ -118,6 +118,7 @@ export default function TerminalChart({
   const priceLineRef = useRef<IPriceLine | null>(null);
   const legendRef = useRef<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
+  const lastFitKeyRef = useRef<string | null>(null);
 
   // Create (or recreate on mode change) the chart. The library is imported
   // dynamically so SSR never evaluates it.
@@ -275,10 +276,14 @@ export default function TerminalChart({
       title: "",
     });
 
-    chart.timeScale().fitContent();
+    const fitKey = `${pairAddress}:${interval}:${range}:${mode}`;
+    if (lastFitKeyRef.current !== fitKey) {
+      chart.timeScale().fitContent();
+      lastFitKeyRef.current = fitKey;
+    }
     const legend = legendRef.current;
     if (legend) legend.textContent = ohlcText(last, mode);
-  }, [candles, ready, mode]);
+  }, [candles, ready, mode, pairAddress, interval, range]);
 
   const setParamInterval = (v: number) => {
     setInterval(v);
