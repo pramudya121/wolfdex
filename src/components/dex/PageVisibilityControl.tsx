@@ -1,18 +1,21 @@
-import type { ethers } from 'ethers';
+import { toast } from 'sonner';
 import { DEX_PAGES, type DexPagePath } from '@/lib/pageVisibility';
-import { usePageVisibilityEditor } from '@/hooks/usePageVisibility';
+import { usePageVisibility } from '@/hooks/usePageVisibility';
 
 interface PageVisibilityControlProps {
   pageKey: DexPagePath;
-  signer: ethers.Signer | null;
 }
 
 /** Top bar shown to owner and manager wallets on every managed page. */
-export default function PageVisibilityControl({ pageKey, signer }: PageVisibilityControlProps) {
-  const { hiddenPages, busyKey, setHidden } = usePageVisibilityEditor(signer);
+export default function PageVisibilityControl({ pageKey }: PageVisibilityControlProps) {
+  const { hiddenPages, setPageHidden } = usePageVisibility();
   const label = DEX_PAGES.find(page => page.path === pageKey)?.label ?? pageKey;
   const hidden = hiddenPages.has(pageKey);
-  const busy = busyKey === pageKey;
+
+  const toggle = () => {
+    setPageHidden(pageKey, !hidden);
+    toast.success(`${label} is now ${hidden ? 'visible' : 'hidden from visitors'}`);
+  };
 
   return (
     <div
@@ -27,11 +30,10 @@ export default function PageVisibilityControl({ pageKey, signer }: PageVisibilit
       </p>
       <button
         type="button"
-        disabled={!signer || busy}
-        onClick={() => setHidden(pageKey, label, !hidden)}
-        className="shrink-0 rounded-lg border border-wolf-gold/50 px-3 py-1.5 text-xs font-semibold text-wolf-gold transition-colors hover:bg-wolf-gold/15 disabled:opacity-50 wolf-focus-ring"
+        onClick={toggle}
+        className="shrink-0 rounded-lg border border-wolf-gold/50 px-3 py-1.5 text-xs font-semibold text-wolf-gold transition-colors hover:bg-wolf-gold/15 wolf-focus-ring"
       >
-        {busy ? 'Waiting for signature…' : hidden ? 'Show page' : 'Hide page'}
+        {hidden ? 'Show page' : 'Hide page'}
       </button>
     </div>
   );

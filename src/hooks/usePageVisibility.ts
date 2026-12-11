@@ -1,47 +1,64 @@
-import { useMemo, useState } from 'react';
-import useSWR from 'swr';
-import { toast } from 'sonner';
-import type { ethers } from 'ethers';
-import { buildPageVisibilityMessage } from '@/lib/pageVisibility';
-import { listHiddenPages, setPageVisibility } from '@/lib/pageVisibility.functions';
+import { useCallback, useSyncExternalStore } from 'react';
+import type { DexPagePath } from '@/lib/pageVisibility';
 
-const PAGE_VISIBILITY_KEY = 'page-visibility';
+const STORAGE_KEY = 'wolfdex:hidden-pages';
+const NO_HIDDEN_PAGES: ReadonlySet<string> = new Set();
+const listeners = new Set<() => void>();
+let cachedHiddenPages: ReadonlySet<string> | null = null;
 
-export function usePageVisibility() {
-  const { data, error, mutate } = useSWR(PAGE_VISIBILITY_KEY, () => listHiddenPages());
-  const hiddenPages = useMemo(() => new Set<string>(data ?? []), [data]);
+function readHiddenPages(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '[]');
+    if (!Array.isArray(stored)) return NO_HIDDEN_PAGES;
+    return new Set(stored.filter((key): key is string => typeof key === 'string'));
+  } catch {
+    return NO_HIDDEN_PAGES;
+  }
+}
 
-  return {
-    hiddenPages,
-    // A failed lookup leaves pages visible rather than hiding the whole app.
-    loading: data === undefined && !error,
-    mutate,
+function getSnapshot(): ReadonlySet<string> {
+  cachedHiddenPages ??= readHiddenPages();
+  return cachedHiddenPages;
+}
+
+function getServerSnapshot(): ReadonlySet<string> {
+  return NO_HIDDEN_PAGES;
+}
+
+function subscribe(listener: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    cachedHiddenPages = null;
+    listener();
+  };
+  listeners.add(listener);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
   };
 }
 
-/** Hides or shows a page. Each change is signed by the connected owner or manager wallet. */
-export function usePageVisibilityEditor(signer: ethers.Signer | null) {
-  const { hiddenPages, loading, mutate } = usePageVisibility();
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+function writeHiddenPages(next: ReadonlySet<string>) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
+  } catch {
+    // Storage can be unavailable (private mode, quota). The change still applies for this session.
+  }
+  cachedHiddenPages = next;
+  listeners.forEach(listener => listener());
+}
 
-  const setHidden = async (pageKey: string, label: string, hidden: boolean) => {
-    if (!signer) {
-      toast.error('Connect the owner or manager wallet first');
-      return;
-    }
-    setBusyKey(pageKey);
-    try {
-      const timestamp = Date.now();
-      const signature = await signer.signMessage(buildPageVisibilityMessage(pageKey, hidden, timestamp));
-      await setPageVisibility({ data: { pageKey, hidden, timestamp, signature } });
-      await mutate();
-      toast.success(`${label} is now ${hidden ? 'hidden from visitors' : 'visible'}`);
-    } catch (e: any) {
-      toast.error(e?.message || 'Failed to update page visibility');
-    } finally {
-      setBusyKey(null);
-    }
-  };
+/** Visibility of managed pages, kept in this browser and shared by every component that calls it. */
+export function usePageVisibility() {
+  const hiddenPages = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  return { hiddenPages, loading, busyKey, setHidden };
+  const setPageHidden = useCallback((pageKey: DexPagePath, hidden: boolean) => {
+    const next = new Set(getSnapshot());
+    if (hidden) next.add(pageKey);
+    else next.delete(pageKey);
+    writeHiddenPages(next);
+  }, []);
+
+  return { hiddenPages, setPageHidden };
 }

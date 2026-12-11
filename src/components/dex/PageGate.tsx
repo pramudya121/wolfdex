@@ -15,13 +15,12 @@ export default function PageGate({ children }: PageGateProps) {
   const location = useLocation();
   const { wallet } = useDexContext();
   const { isOwner, loading: ownerLoading } = useAggregatorOwner(wallet.address);
-  const { hiddenPages, loading: visibilityLoading } = usePageVisibility();
+  const { hiddenPages } = usePageVisibility();
 
   const pageKey = findPageKey(location.pathname);
   if (!pageKey) return <>{children}</>;
 
-  // Only a page known to be hidden waits on the owner check; otherwise a stalled lookup must not blank the page.
-  const isHidden = !visibilityLoading && hiddenPages.has(pageKey);
+  const isHidden = hiddenPages.has(pageKey);
   if (isHidden && ownerLoading) {
     return (
       <div className="flex justify-center py-24">
@@ -35,7 +34,7 @@ export default function PageGate({ children }: PageGateProps) {
 
   return (
     <>
-      {canManagePages && <PageVisibilityControl pageKey={pageKey} signer={wallet.signer} />}
+      {canManagePages && <PageVisibilityControl pageKey={pageKey} />}
       {children}
     </>
   );

@@ -117,7 +117,7 @@ export default function AdminAggregatorView() {
               transition={{ duration: 0.22 }}
             >
               {tab === "pages" ? (
-                <PageVisibilityPanel signer={signer} />
+                <PageVisibilityPanel />
               ) : tab === "routers" ? (
                 <RoutersPanel signer={signer} provider={provider} />
               ) : (
