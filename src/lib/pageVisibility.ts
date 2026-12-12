@@ -43,10 +43,10 @@ export function findPageKey(pathname: string): DexPagePath | undefined {
 }
 
 /**
- * Pages still being built. Visitors see a "Soon" cover instead of the page;
- * owner and manager wallets can still open them. Each entry also covers its sub-routes.
+ * Pages temporarily closed. Visitors see a "Soon" cover instead of the page;
+ * only the aggregator owner can open them. Each entry also covers its sub-routes.
  */
-export const COMING_SOON_PATHS: readonly string[] = ['/launchpad', '/token'];
+export const COMING_SOON_PATHS: readonly string[] = ['/launchpad'];
 
 export function findComingSoonPath(pathname: string): string | undefined {
   return COMING_SOON_PATHS.find(path => pathname === path || pathname.startsWith(`${path}/`));

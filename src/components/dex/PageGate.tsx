@@ -34,11 +34,11 @@ export default function PageGate({ children }: PageGateProps) {
 
   const canManagePages = isOwner || isPageManagerWallet(wallet.address);
   if (isHidden && !canManagePages) return <PageUnavailable />;
-  if (isComingSoon && !canManagePages) return <ComingSoonCover />;
+  if (isComingSoon && !isOwner) return <ComingSoonCover />;
 
   return (
     <>
-      {canManagePages && isComingSoon && <ComingSoonNotice />}
+      {isOwner && isComingSoon && <ComingSoonNotice />}
       {canManagePages && pageKey && <PageVisibilityControl pageKey={pageKey} signer={wallet.signer} />}
       {children}
     </>

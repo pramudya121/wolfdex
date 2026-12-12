@@ -23,7 +23,7 @@ export function ComingSoonCover() {
   );
 }
 
-/** Shown above an unfinished page to owner and manager wallets, who can still open it. */
+/** Shown above a closed page to the owner, who is the only wallet that can open it. */
 export function ComingSoonNotice() {
   return (
     <div
@@ -31,7 +31,7 @@ export function ComingSoonNotice() {
       className="mx-auto mb-4 max-w-5xl rounded-xl border border-wolf-gold/40 bg-wolf-gold/10 px-4 py-2.5"
     >
       <p className="text-xs text-wolf-gold">
-        This page is marked Soon. Visitors see the cover instead; only owner and manager wallets can open it.
+        This page is marked Soon. Visitors see the cover instead; only the owner can open it.
       </p>
     </div>
   );
