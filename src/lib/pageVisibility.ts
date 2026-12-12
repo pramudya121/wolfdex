@@ -41,3 +41,13 @@ export function findPageKey(pathname: string): DexPagePath | undefined {
     page.path === '/' ? pathname === '/' : pathname === page.path || pathname.startsWith(`${page.path}/`),
   )?.path;
 }
+
+/**
+ * Pages temporarily closed. Visitors see a "Soon" cover instead of the page;
+ * only the aggregator owner can open them. Each entry also covers its sub-routes.
+ */
+export const COMING_SOON_PATHS: readonly string[] = ['/launchpad'];
+
+export function findComingSoonPath(pathname: string): string | undefined {
+  return COMING_SOON_PATHS.find(path => pathname === path || pathname.startsWith(`${path}/`));
+}
