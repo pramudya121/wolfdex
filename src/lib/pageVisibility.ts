@@ -12,10 +12,10 @@ export const DEX_PAGES = [
   { path: '/pools', label: 'Pools' },
   { path: '/farming', label: 'Farming' },
   { path: '/casino', label: 'Casino' },
+  { path: '/domains', label: 'Domains' },
   { path: '/portfolio', label: 'Portfolio' },
   { path: '/faucet', label: 'Faucet' },
   { path: '/ecosystem', label: 'Ecosystem' },
-  { path: '/domains', label: 'Domains' },
   { path: '/docs', label: 'Docs' },
 ] as const;
 
