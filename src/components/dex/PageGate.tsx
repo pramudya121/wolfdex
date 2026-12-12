@@ -22,9 +22,12 @@ export default function PageGate({ children }: PageGateProps) {
   const isComingSoon = findComingSoonPath(location.pathname) !== undefined;
   if (!pageKey && !isComingSoon) return <>{children}</>;
 
-  // Gated pages wait for the owner check so owners never see the cover flash. The owner lookup always settles.
+  const isComingSoonViewer = isPageManagerWallet(wallet.address);
+  if (isComingSoon && !isComingSoonViewer) return <ComingSoonCover />;
+
+  // Hidden pages wait for the owner check so owners never see the unavailable message flash. The owner lookup always settles.
   const isHidden = !!pageKey && !visibilityLoading && hiddenPages.has(pageKey);
-  if ((isHidden || isComingSoon) && ownerLoading) {
+  if (isHidden && ownerLoading) {
     return (
       <div className="flex justify-center py-24">
         <WolfSpinner size={28} />
@@ -32,13 +35,12 @@ export default function PageGate({ children }: PageGateProps) {
     );
   }
 
-  const canManagePages = isOwner || isPageManagerWallet(wallet.address);
+  const canManagePages = isOwner || isComingSoonViewer;
   if (isHidden && !canManagePages) return <PageUnavailable />;
-  if (isComingSoon && !isOwner) return <ComingSoonCover />;
 
   return (
     <>
-      {isOwner && isComingSoon && <ComingSoonNotice />}
+      {isComingSoon && isComingSoonViewer && <ComingSoonNotice />}
       {canManagePages && pageKey && <PageVisibilityControl pageKey={pageKey} signer={wallet.signer} />}
       {children}
     </>
