@@ -10,6 +10,7 @@ import type { IChartApi, ISeriesApi, IPriceLine, UTCTimestamp } from "lightweigh
 import { usePairOHLC, type Candle } from "@/hooks/usePairOHLC";
 
 const INTERVALS: { label: string; value: number }[] = [
+  { label: "1m", value: 60 },
   { label: "5m", value: 300 },
   { label: "15m", value: 900 },
   { label: "1h", value: 3600 },
@@ -56,7 +57,7 @@ export default function TerminalChart({
   defaultInvert = false,
   height = 380,
   compactOnMobile = false,
-  defaultInterval = 3600,
+  defaultInterval = 300,
 }: {
   pairAddress: string;
   baseSymbol?: string;

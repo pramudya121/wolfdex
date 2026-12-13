@@ -301,6 +301,7 @@ export default function TokenDetailView({ address: rawAddress }: { address: stri
               pairAddress={market.pair}
               baseSymbol={symbol}
               quoteSymbol={CHAIN_CONFIG.symbol}
+              defaultInterval={60}
               height={380}
               compactOnMobile
             />

@@ -112,7 +112,7 @@ function writeCache(c: CacheEntry) {
   }
 }
 
-type PricePoint = { t: number; price: number; vol: number };
+type PricePoint = { t: number; price: number; vol: number; blockNumber: number; logIndex: number };
 
 function makePricePoint(
   timestamp: number,
@@ -123,6 +123,8 @@ function makePricePoint(
   token0Decimals: number,
   token1Decimals: number,
   invert: boolean,
+  blockNumber: number,
+  logIndex: number,
 ): PricePoint | null {
   const raw0 = amount0In.gte(amount0Out) ? amount0In.sub(amount0Out) : amount0Out.sub(amount0In);
   const raw1 = amount1In.gte(amount1Out) ? amount1In.sub(amount1Out) : amount1Out.sub(amount1In);
@@ -137,7 +139,7 @@ function makePricePoint(
   const final = invert ? 1 / price : price;
   const volume = invert ? amount0 : amount1;
   if (!Number.isFinite(final) || final <= 0) return null;
-  return { t: timestamp, price: final, vol: volume };
+  return { t: timestamp, price: final, vol: volume, blockNumber, logIndex };
 }
 
 async function toPoints(
@@ -173,6 +175,8 @@ async function toPoints(
       token0Decimals,
       token1Decimals,
       invert,
+      log.blockNumber,
+      log.logIndex,
     );
     if (point) points.push(point);
   }
@@ -181,6 +185,8 @@ async function toPoints(
 
 interface ExplorerLog {
   block_timestamp: string;
+  block_number: string | number;
+  index: string | number;
   data: string;
   topics: Array<string | null>;
 }
@@ -209,6 +215,8 @@ function toExplorerPoints(
       token0Decimals,
       token1Decimals,
       invert,
+      Number(log.block_number),
+      Number(log.index),
     );
     if (point) points.push(point);
   }
@@ -225,7 +233,9 @@ function bucketize(points: PricePoint[], interval: number): Candle[] {
   const out: Candle[] = [];
   const sortedBuckets = [...buckets.keys()].sort((a, b) => a - b);
   for (const b of sortedBuckets) {
-    const pts = buckets.get(b)!.sort((a, b) => a.t - b.t);
+    const pts = buckets
+      .get(b)!
+      .sort((a, b) => a.t - b.t || a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
     const open = pts[0].price;
     const close = pts[pts.length - 1].price;
     let high = open,
@@ -262,7 +272,7 @@ function mergeCandles(base: Candle[], extra: Candle[], extraIsOlder = false): Ca
 }
 
 function resampleCandles(candles: Candle[], interval: number): Candle[] {
-  if (interval <= 300 || candles.length === 0) return candles;
+  if (interval <= 60 || candles.length === 0) return candles;
   const buckets = new Map<number, Candle>();
   for (const candle of candles) {
     const t = Math.floor(candle.t / interval) * interval;
@@ -288,7 +298,7 @@ export function usePairOHLC(
   options?: { interval?: number; invert?: boolean },
 ) {
   const requestedInterval = options?.interval ?? 3600;
-  const interval = 300;
+  const interval = 60;
   const invert = options?.invert ?? false;
 
   const [candles, setCandles] = useState<Candle[]>([]);
