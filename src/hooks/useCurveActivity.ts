@@ -46,18 +46,24 @@ async function fetchCachedTrades([, curve, _token, chainId]: CachedTradesKey): P
   CurveTrade[]
 > {
   const db = supabase as unknown as SupabaseClient;
-  const { data, error } = await db
-    .from("launchpad_curve_trades")
-    .select(
-      "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
-    )
-    .eq("chain_id", chainId)
-    .eq("curve_address", curve)
-    .order("block_number", { ascending: false })
-    .order("log_index", { ascending: false })
-    .limit(50);
-  if (error) throw error;
-  const rows = (data ?? []) as unknown as CachedTradeRow[];
+  const rows: CachedTradeRow[] = [];
+  const pageSize = 1_000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await db
+      .from("launchpad_curve_trades")
+      .select(
+        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+      )
+      .eq("chain_id", chainId)
+      .eq("curve_address", curve)
+      .order("block_number", { ascending: false })
+      .order("log_index", { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = (data ?? []) as unknown as CachedTradeRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
 
   return rows
     .filter((row) => {
@@ -99,9 +105,9 @@ async function fetchCachedTrades([, curve, _token, chainId]: CachedTradesKey): P
 function mergeTrades(...groups: CurveTrade[][]): CurveTrade[] {
   const byKey = new Map<string, CurveTrade>();
   for (const trade of groups.flat()) byKey.set(`${trade.txHash}:${trade.logIndex}`, trade);
-  return [...byKey.values()]
-    .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex)
-    .slice(-1_000);
+  return [...byKey.values()].sort(
+    (a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex,
+  );
 }
 
 function cachedActivity(trades: CurveTrade[]): CurveActivity {
