@@ -4,7 +4,7 @@ import { CHAIN_CONFIG } from "@/config/contracts";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const CHAIN_ID = CHAIN_CONFIG.chainId;
-const SNAPSHOT_TTL_MS = 5 * 60_000;
+const SNAPSHOT_TTL_MS = 60_000;
 const db = supabaseAdmin as unknown as SupabaseClient;
 
 type HolderRow = {

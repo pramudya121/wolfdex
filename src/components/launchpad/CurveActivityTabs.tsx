@@ -4,7 +4,8 @@ import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
 import { timeAgo } from "@/lib/launchpad/activity";
 import { isZeroAddress, type CurveActivity, type CurveDetail } from "@/lib/launchpad/chain";
-import { formatHolderShare } from "@/lib/launchpad/holder-share";
+import { useLaunchpadHolders } from "@/hooks/useLaunchpadHolders";
+import TopHolders from "@/components/dex/market/TopHolders";
 import {
   explorerAddressUrl,
   fmtDate,
@@ -34,7 +35,6 @@ const SIDE_FILTERS: { value: SideFilter; label: string }[] = [
 ];
 
 const MAX_ROWS = 50;
-const MAX_HOLDER_ROWS = 20;
 
 export default function CurveActivityTabs({
   detail,
@@ -81,13 +81,7 @@ export default function CurveActivityTabs({
             activityUnavailable={activityUnavailable}
           />
         )}
-        {tab === "holders" && (
-          <HoldersList
-            detail={detail}
-            activity={activity}
-            activityUnavailable={activityUnavailable}
-          />
-        )}
+        {tab === "holders" && <LaunchpadHoldersList detail={detail} />}
         {tab === "contract" && <ContractList detail={detail} />}
         {tab === "info" && <TokenInfoList detail={detail} />}
       </div>
@@ -243,94 +237,17 @@ function TransactionsTable({
   );
 }
 
-function HoldersList({
-  detail,
-  activity,
-  activityUnavailable,
-}: {
-  detail: CurveDetail;
-  activity: CurveActivity | undefined;
-  activityUnavailable: boolean;
-}) {
-  const symbol = detail.symbol ?? "TOKEN";
-  if (!activity)
-    return (
-      <p className="text-sm text-muted-foreground" role="status">
-        {activityUnavailable
-          ? "Holder data is unavailable. Use Retry activity above."
-          : "Loading holders…"}
-      </p>
-    );
-  if (activity.partial)
-    return (
-      <p className="text-sm text-muted-foreground" role="status">
-        This quick snapshot includes trades only; holder balances arrive with the full on-chain
-        snapshot.
-      </p>
-    );
+function LaunchpadHoldersList({ detail }: { detail: CurveDetail }) {
+  const { holders, loading, error, refresh } = useLaunchpadHolders(detail.token);
   return (
-    <div className="flex flex-col gap-3">
-      {activity.holders.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No positive balances found among recent recipients or the curve.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-xs">
-            <caption className="sr-only">
-              Recent holders and their shares of minted and curve reference supplies
-            </caption>
-            <thead>
-              <tr className="text-left text-muted-foreground border-b border-wolf-border/30">
-                <th scope="col" className="py-2 pr-3">
-                  Holder
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Balance
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Minted share
-                </th>
-                <th scope="col" className="py-2 text-right">
-                  Curve share
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {activity.holders.slice(0, MAX_HOLDER_ROWS).map((holder) => (
-                <tr key={holder.address} className="border-b border-wolf-border/20">
-                  <td className="py-2 pr-3">
-                    <a
-                      href={explorerAddressUrl(holder.address)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-wolf-pink hover:underline"
-                    >
-                      {shortAddress(holder.address)}
-                    </a>
-                    {holder.address.toLowerCase() === detail.creator.toLowerCase() && (
-                      <span className="ml-2 text-muted-foreground">Creator</span>
-                    )}
-                    {holder.address.toLowerCase() === detail.curve.toLowerCase() && (
-                      <span className="ml-2 text-muted-foreground">Curve</span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3 text-right font-mono">
-                    {fmtTokens(holder.balance, detail.decimals, 2)} {symbol}
-                  </td>
-                  <td className="py-2 pr-3 text-right font-mono">
-                    {formatHolderShare(holder.balance, activity.holderSupply)}
-                  </td>
-                  <td className="py-2 text-right font-mono">
-                    {formatHolderShare(holder.balance, detail.curveTotalSupply)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <TopHolders
+      holders={holders}
+      loading={loading}
+      error={error}
+      symbol={detail.symbol ?? "TOKEN"}
+      decimals={detail.decimals}
+      onRefresh={() => void refresh()}
+    />
   );
 }
 
