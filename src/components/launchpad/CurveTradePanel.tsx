@@ -39,6 +39,7 @@ export default function CurveTradePanel({
   const [side, setSide] = useState<TradeSide>("buy");
   const [input, setInput] = useState(initialBuyAmount);
   const [pending, setPending] = useState<"trade" | "approve" | null>(null);
+  const [lastRefund, setLastRefund] = useState<BigNumber | null>(null);
   const [initialBuyPending, setInitialBuyPending] = useState(initialBuyAmount !== "");
 
   const symbol = detail.symbol ?? "TOKEN";
@@ -137,6 +138,7 @@ export default function CurveTradePanel({
     if (!signer || !amount || !minOut || minOut.isZero() || blockReason || quoting || quoteError)
       return;
     setPending("trade");
+    setLastRefund(null);
     try {
       const curve = new ethers.Contract(detail.curve, BONDING_CURVE_ABI, signer);
       const receipt =
@@ -146,6 +148,20 @@ export default function CurveTradePanel({
             )
           : await sendLaunchpadTx<ContractReceipt>("Sell", () => curve.sell(amount, minOut));
       if (receipt) {
+        if (side === "buy") {
+          const boughtEvent = receipt.logs
+            .filter((log) => log.address.toLowerCase() === detail.curve.toLowerCase())
+            .map((log) => {
+              try {
+                return curve.interface.parseLog(log);
+              } catch {
+                return null;
+              }
+            })
+            .find((event) => event?.name === "Bought");
+          const refunded = boughtEvent?.args?.ethRefunded as BigNumber | undefined;
+          if (refunded?.gt(0)) setLastRefund(refunded);
+        }
         void fetch("/api/public/launchpad-trades", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -285,6 +301,21 @@ export default function CurveTradePanel({
             </dd>
           </div>
         </dl>
+
+        {side === "buy" && (
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            If your buy reaches the end of the curve, it fills with the remaining tokens and the
+            contract refunds any excess {CHAIN_CONFIG.symbol} automatically.
+          </p>
+        )}
+        {lastRefund && lastRefund.gt(0) && (
+          <div className="mt-2">
+            <Notice tone="success">
+              Partial fill completed. {fmtEth(lastRefund)} {CHAIN_CONFIG.symbol} was refunded to
+              your wallet.
+            </Notice>
+          </div>
+        )}
 
         <fieldset className="mt-2">
           <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">

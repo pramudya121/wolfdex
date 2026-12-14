@@ -889,9 +889,10 @@ export async function quoteCurve(
   feeBps: number,
 ): Promise<BigNumber> {
   const c = curveAt(curve);
-  const [vToken, vEth] = await c.getReserves();
+  const [vToken, vEth, realTokenReserves] = await c.getReserves();
   if (side === "buy") {
-    return c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
+    const quotedTokens: BigNumber = await c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
+    return quotedTokens.gt(realTokenReserves) ? realTokenReserves : quotedTokens;
   }
   const grossEth = await c.getAmountOut(amount, vToken, vEth);
   return discountBps(grossEth, feeBps);
