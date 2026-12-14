@@ -251,13 +251,15 @@ export default function PortfolioView({
     ];
     const csv = rows
       .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
-      .join("\\n");
+      .join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `wolfdex-portfolio-${address?.slice(2, 8) ?? "wallet"}.csv`;
+    document.body.appendChild(link);
     link.click();
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("Portfolio CSV exported");
   };
 
@@ -644,8 +646,8 @@ export default function PortfolioView({
         </div>
       ) : (
         <>
-          {/* Charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          {/* Portfolio overview */}
+          <div className="grid grid-cols-1 gap-4 mb-6 lg:grid-cols-2">
             <div className="wolf-card rounded-xl p-4">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <div>
@@ -744,7 +746,7 @@ export default function PortfolioView({
                 ))}
               </div>
             </div>
-            <div id="liquidity" className="wolf-card scroll-mt-24 rounded-xl p-4">
+            <div id="liquidity" className="wolf-card scroll-mt-24 rounded-xl p-4 lg:col-span-2">
               <h3 className="mb-1 text-sm font-bold">Liquidity positions</h3>
               <p className="text-xs text-muted-foreground">
                 Wallet-held LP tokens · first 30 pools scanned
