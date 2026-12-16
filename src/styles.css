@@ -303,6 +303,13 @@
     animation: wolf-float-y 6s ease-in-out infinite;
   }
 
+  .wolf-nft-float {
+    animation: wolf-nft-float-motion 7s ease-in-out infinite;
+    transform-origin: center;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
   /* Page-level entry stagger helpers (combine with style="animation-delay:") */
   .wolf-rise {
     opacity: 0;
@@ -356,6 +363,12 @@
 @keyframes wolf-float-y {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-8px); }
+}
+@keyframes wolf-nft-float-motion {
+  0%, 100% { transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) rotateZ(0deg); }
+  25% { transform: perspective(1200px) translate3d(0, -5px, 2px) rotateX(0.8deg) rotateZ(-0.35deg); }
+  50% { transform: perspective(1200px) translate3d(0, -10px, 5px) rotateX(0deg) rotateZ(0.15deg); }
+  75% { transform: perspective(1200px) translate3d(0, -4px, 2px) rotateX(-0.6deg) rotateZ(0.3deg); }
 }
 @keyframes wolf-rise-up {
   from { opacity: 0; transform: translateY(16px); }

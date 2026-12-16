@@ -42,7 +42,7 @@ export default function NftView() {
 
       <div className="grid items-center gap-8 md:grid-cols-[1.02fr_0.98fr] md:gap-10 lg:gap-14">
         <div className="w-full">
-          <figure className="wolf-float overflow-hidden rounded-2xl border border-wolf-border/70 bg-wolf-dark p-2 sm:rounded-3xl sm:p-3">
+          <figure className="wolf-nft-float overflow-hidden rounded-2xl border border-wolf-border/70 bg-wolf-dark p-2 sm:rounded-3xl sm:p-3">
             <img
               src={PASSPORT_IMAGE}
               alt="WolfDex OG Passport collectible artwork featuring the WolfDex wolf mascot and OG Passport title"
