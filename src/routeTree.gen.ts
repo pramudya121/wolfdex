@@ -19,6 +19,7 @@ import { Route as FarmingRouteImport } from './routes/farming'
 import { Route as FaucetRouteImport } from './routes/faucet'
 import { Route as LaunchpadRouteImport } from './routes/launchpad'
 import { Route as LiquidityRouteImport } from './routes/liquidity'
+import { Route as NftRouteImport } from './routes/nft'
 import { Route as PoolsRouteImport } from './routes/pools'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -84,6 +85,11 @@ const LaunchpadRoute = LaunchpadRouteImport.update({
 const LiquidityRoute = LiquidityRouteImport.update({
   id: '/liquidity',
   path: '/liquidity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NftRoute = NftRouteImport.update({
+  id: '/nft',
+  path: '/nft',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PoolsRoute = PoolsRouteImport.update({
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/faucet': typeof FaucetRoute
   '/launchpad': typeof LaunchpadRoute
   '/liquidity': typeof LiquidityRoute
+  '/nft': typeof NftRoute
   '/pools': typeof PoolsRoute
   '/portfolio': typeof PortfolioRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/faucet': typeof FaucetRoute
   '/launchpad': typeof LaunchpadRoute
   '/liquidity': typeof LiquidityRoute
+  '/nft': typeof NftRoute
   '/pools': typeof PoolsRoute
   '/portfolio': typeof PortfolioRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   '/faucet': typeof FaucetRoute
   '/launchpad': typeof LaunchpadRoute
   '/liquidity': typeof LiquidityRoute
+  '/nft': typeof NftRoute
   '/pools': typeof PoolsRoute
   '/portfolio': typeof PortfolioRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -266,6 +275,7 @@ export interface FileRouteTypes {
     | '/faucet'
     | '/launchpad'
     | '/liquidity'
+    | '/nft'
     | '/pools'
     | '/portfolio'
     | '/sitemap.xml'
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/faucet'
     | '/launchpad'
     | '/liquidity'
+    | '/nft'
     | '/pools'
     | '/portfolio'
     | '/sitemap.xml'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/faucet'
     | '/launchpad'
     | '/liquidity'
+    | '/nft'
     | '/pools'
     | '/portfolio'
     | '/sitemap.xml'
@@ -351,6 +363,7 @@ export interface RootRouteChildren {
   FaucetRoute: typeof FaucetRoute
   LaunchpadRoute: typeof LaunchpadRoute
   LiquidityRoute: typeof LiquidityRoute
+  NftRoute: typeof NftRoute
   PoolsRoute: typeof PoolsRoute
   PortfolioRoute: typeof PortfolioRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -438,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/liquidity'
       fullPath: '/liquidity'
       preLoaderRoute: typeof LiquidityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nft': {
+      id: '/nft'
+      path: '/nft'
+      fullPath: '/nft'
+      preLoaderRoute: typeof NftRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pools': {
@@ -577,6 +597,7 @@ const rootRouteChildren: RootRouteChildren = {
   FaucetRoute: FaucetRoute,
   LaunchpadRoute: LaunchpadRoute,
   LiquidityRoute: LiquidityRoute,
+  NftRoute: NftRoute,
   PoolsRoute: PoolsRoute,
   PortfolioRoute: PortfolioRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
