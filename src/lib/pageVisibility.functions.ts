@@ -28,7 +28,7 @@ export const listHiddenPages = createServerFn({ method: 'GET' }).handler(async (
 
 /** Signed write: only the aggregator owner or the page manager wallet may change visibility. */
 export const setPageVisibility = createServerFn({ method: 'POST' })
-  .inputValidator((input: SetPageVisibilityInput) => writeSchema.parse(input))
+  .validator((input: SetPageVisibilityInput) => writeSchema.parse(input))
   .handler(async ({ data }) => {
     if (Math.abs(Date.now() - data.timestamp) > 10 * 60 * 1000) {
       throw new Error('Signature expired — please sign again');

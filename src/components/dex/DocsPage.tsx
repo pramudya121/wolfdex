@@ -261,18 +261,22 @@ export default function DocsPage() {
     <div className="max-w-7xl mx-auto flex gap-0 md:gap-6 relative">
       {/* Mobile toggle */}
       <button
+        type="button"
+        aria-label="Toggle documentation navigation"
+        aria-expanded={sidebarOpen}
+        aria-controls="docs-sidebar"
         onClick={() => setSidebarOpen(!sidebarOpen)}
         className="md:hidden fixed bottom-6 left-6 z-50 wolf-btn-primary w-12 h-12 rounded-full flex items-center justify-center shadow-lg"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M4 6h16M4 12h16M4 18h16" />
         </svg>
       </button>
 
       {/* Sidebar */}
       <AnimatePresence>
-        {(sidebarOpen || true) && (
           <motion.aside
+            id="docs-sidebar"
             initial={{ x: -300, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             className={`${sidebarOpen ? 'fixed inset-y-0 left-0 z-40 pt-20' : 'hidden md:block'} w-72 shrink-0`}
@@ -315,7 +319,6 @@ export default function DocsPage() {
               ))}
             </div>
           </motion.aside>
-        )}
       </AnimatePresence>
 
       {/* Overlay for mobile */}

@@ -11,7 +11,7 @@ type Listener = (block: number) => void;
 const BASE_INTERVAL = 5_000;
 const MAX_INTERVAL = 30_000;
 
-let listeners = new Set<Listener>();
+const listeners = new Set<Listener>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let current = 0;
 let lastSeenAt = 0;

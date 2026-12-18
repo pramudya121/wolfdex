@@ -53,7 +53,7 @@ async function readAggregatorOwner(): Promise<string> {
 }
 
 export const registerVerifiedToken = createServerFn({ method: 'POST' })
-  .inputValidator((input: AdminTokenInput) => schema.parse(input))
+  .validator((input: AdminTokenInput) => schema.parse(input))
   .handler(async ({ data }) => {
     const age = Math.abs(Date.now() - data.timestamp);
     if (age > 10 * 60 * 1000) throw new Error('Signature expired — please sign again');

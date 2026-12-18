@@ -268,7 +268,7 @@ export default function AIAgentPanel() {
   };
 
   // Run conversation turn (one round-trip; auto-loops if model returns tool calls)
-  const sendTurn = useCallback(async (newMessages: ChatMessage[]) => {
+  const sendTurn = async (newMessages: ChatMessage[]) => {
     setBusy(true); setThinking(true);
     try {
       // Trim to API-shape (drop UI-only fields)
@@ -320,7 +320,9 @@ export default function AIAgentPanel() {
 
       for (const tc of toolCalls) {
         let args: any = {};
-        try { args = JSON.parse(tc.function.arguments || '{}'); } catch { }
+        try { args = JSON.parse(tc.function.arguments || '{}'); } catch {
+          // Keep empty args so each executor can return its normal validation error.
+        }
 
         if (tc.function.name === 'propose_action') {
           const proposal: ActionProposal = {
@@ -391,7 +393,7 @@ export default function AIAgentPanel() {
     } finally {
       setBusy(false); setThinking(false);
     }
-  }, [wallet.address, wallet.chainId, wallet.balance, farming.pools, dex, autotrade]);
+  };
 
   const send = async () => {
     const text = input.trim();

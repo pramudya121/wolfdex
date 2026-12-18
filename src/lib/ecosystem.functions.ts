@@ -66,7 +66,7 @@ export const listEcosystemDapps = createServerFn({ method: 'GET' }).handler(asyn
 });
 
 export const saveEcosystemDapp = createServerFn({ method: 'POST' })
-  .inputValidator((input: EcosystemInput) => writeSchema.parse(input))
+  .validator((input: EcosystemInput) => writeSchema.parse(input))
   .handler(async ({ data }) => {
     if (Math.abs(Date.now() - data.timestamp) > 10 * 60 * 1000) {
       throw new Error('Signature expired — please sign again');

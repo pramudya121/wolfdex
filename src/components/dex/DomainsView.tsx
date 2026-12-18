@@ -545,7 +545,7 @@ export default function DomainsView() {
     } finally {
       setActionBusy(false);
     }
-  }, [actionModal, wallet.signer, address, loadOwned]);
+  }, [actionModal, wallet.signer, address, loadOwned, setShowWalletModal]);
 
   /* ------------------------------------------------------------------ */
   /*  Records — load + save (address + text records via Resolver)        */
