@@ -24,6 +24,8 @@ interface FaucetSlot {
   configWarning?: string;
 }
 
+const HUMAN_TTL = 5 * 60_000;
+
 function fmtSecs(s: number) {
   if (s <= 0) return 'ready';
   if (s < 60) return `${s}s`;
@@ -59,7 +61,6 @@ export default function FaucetView() {
   // short-lived "verified human" window so claims feel snappy but bots that
   // hammer /claim repeatedly are blocked. Refreshes after each successful
   // claim AND after 5 minutes idle.
-  const HUMAN_TTL = 5 * 60_000;
   const [captcha, setCaptcha] = useState(() => makeCaptcha());
   const [captchaInput, setCaptchaInput] = useState('');
   const [humanUntil, setHumanUntil] = useState(0);

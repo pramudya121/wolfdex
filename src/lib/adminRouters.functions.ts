@@ -52,7 +52,7 @@ export const listAggregatorRouters = createServerFn({ method: 'GET' }).handler(a
 });
 
 export const saveAggregatorRouter = createServerFn({ method: 'POST' })
-  .inputValidator((input: AdminRouterInput) => writeSchema.parse(input))
+  .validator((input: AdminRouterInput) => writeSchema.parse(input))
   .handler(async ({ data }) => {
     if (Math.abs(Date.now() - data.timestamp) > 10 * 60 * 1000) {
       throw new Error('Signature expired — please sign again');

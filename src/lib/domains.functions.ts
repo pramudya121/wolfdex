@@ -32,7 +32,7 @@ const requestSchema = z.object({
 export type DomainRequestInput = z.input<typeof requestSchema>;
 
 export const submitDomainRequest = createServerFn({ method: 'POST' })
-  .inputValidator((input: DomainRequestInput) => requestSchema.parse(input))
+  .validator((input: DomainRequestInput) => requestSchema.parse(input))
   .handler(async ({ data }) => {
     const url = process.env['SUPABASE_URL']!;
     const key =
