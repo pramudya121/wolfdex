@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router';
-import { Construction } from 'lucide-react';
+import { Link } from "@tanstack/react-router";
+import { Construction } from "lucide-react";
 
 /** Replaces an unfinished page for visitors. The page itself is not rendered, so its data never loads. */
 export function ComingSoonCover() {
@@ -10,9 +10,11 @@ export function ComingSoonCover() {
     >
       <Construction aria-hidden="true" className="size-10 text-wolf-gold" />
       <h1 id="coming-soon-title" className="wolf-gradient-text mt-6 text-6xl font-bold">
-        Soon
+        SOON
       </h1>
-      <p className="mt-3 text-sm text-muted-foreground">This page is still being built. Check back soon.</p>
+      <p className="mt-3 text-sm text-muted-foreground">
+        This page is still being built. Check back soon.
+      </p>
       <Link
         to="/"
         className="wolf-btn-primary mt-6 inline-flex items-center rounded-xl px-5 py-2.5 text-sm font-medium"

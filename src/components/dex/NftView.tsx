@@ -111,7 +111,7 @@ export default function NftView() {
             aria-label="Buy the WolfDex OG Passport on OpenSea (opens in a new tab)"
             className="wolf-focus-ring mt-5 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-wolf-cyan px-6 py-3 text-sm font-bold uppercase tracking-[0.1em] text-background transition-colors hover:bg-wolf-cyan/90 sm:text-base"
           >
-            View on OpenSea
+            Buy on OpenSea
             <ArrowUpRight aria-hidden="true" className="size-5" />
           </a>
           <p className="mt-2 text-center text-xs text-muted-foreground">
