@@ -1,0 +1,247 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { motion } from "framer-motion";
+import {
+  ArrowLeftRight,
+  Check,
+  Clock,
+  Dices,
+  Droplets,
+  Globe,
+  Sprout,
+  type LucideIcon,
+} from "lucide-react";
+import { AIRDROP_DAILY_POINTS, AIRDROP_TASKS, type AirdropTaskKey } from "@/lib/airdrop";
+import { useDexContext } from "@/context/DexContext";
+import { useAirdropTasks } from "@/hooks/useAirdropTasks";
+import { openWalletModal } from "@/lib/openWallet";
+import { WolfSkeleton } from "./ui/WolfSkeleton";
+
+const TASK_STYLES: Record<AirdropTaskKey, { icon: LucideIcon; tile: string }> = {
+  swap: { icon: ArrowLeftRight, tile: "border-wolf-pink/35 bg-wolf-pink/10 text-wolf-pink" },
+  liquidity: { icon: Droplets, tile: "border-wolf-cyan/35 bg-wolf-cyan/10 text-wolf-cyan" },
+  farming: { icon: Sprout, tile: "border-wolf-green/35 bg-wolf-green/10 text-wolf-green" },
+  casino: { icon: Dices, tile: "border-wolf-gold/35 bg-wolf-gold/10 text-wolf-gold" },
+  domains: { icon: Globe, tile: "border-wolf-purple/35 bg-wolf-purple/10 text-wolf-purple" },
+};
+
+function useUtcMidnightCountdown() {
+  const [remaining, setRemaining] = useState<string | null>(null);
+
+  useEffect(() => {
+    const tick = () => {
+      const now = new Date();
+      const nextReset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      const diff = Math.max(0, nextReset - now.getTime());
+      const hours = String(Math.floor(diff / 3_600_000)).padStart(2, "0");
+      const minutes = String(Math.floor((diff % 3_600_000) / 60_000)).padStart(2, "0");
+      const seconds = String(Math.floor((diff % 60_000) / 1000)).padStart(2, "0");
+      setRemaining(`${hours}:${minutes}:${seconds}`);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return remaining;
+}
+
+export default function AirdropView() {
+  const { wallet } = useDexContext();
+  const { progress, loading, completeTask } = useAirdropTasks(wallet.address);
+  const countdown = useUtcMidnightCountdown();
+
+  const completedToday = useMemo(() => new Set(progress?.completedToday ?? []), [progress]);
+  const todayPoints = progress?.todayPoints ?? 0;
+  const progressPct = Math.min(100, (todayPoints / AIRDROP_DAILY_POINTS) * 100);
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <section className="wolf-card rounded-3xl p-6 sm:p-10">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-xl">
+            <p className="inline-flex items-center rounded-full border border-wolf-gold/40 bg-wolf-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-gold">
+              Airdrop · Daily Tasks
+            </p>
+            <h1 className="wolf-gradient-text mt-5 text-4xl font-black tracking-tight text-balance sm:text-5xl">
+              Hunt every day. Stack points.
+            </h1>
+            <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Five on-chain tasks reset every day at 00:00 UTC. Finish them to earn up to{" "}
+              {AIRDROP_DAILY_POINTS} points per day toward the WOLFDEX airdrop.
+            </p>
+          </div>
+
+          <div className="grid w-full max-w-sm shrink-0 grid-cols-2 gap-3">
+            <div className="col-span-2 rounded-2xl border border-wolf-border/40 bg-wolf-surface/60 p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                  Today
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {completedToday.size}/{AIRDROP_TASKS.length} tasks
+                </span>
+              </div>
+              <div className="mt-2 flex items-end gap-2">
+                <span className="text-4xl font-black leading-none text-foreground">
+                  {todayPoints}
+                </span>
+                <span className="pb-1 text-sm font-semibold text-wolf-gold">
+                  / {AIRDROP_DAILY_POINTS} pts
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Daily points progress"
+                aria-valuemin={0}
+                aria-valuemax={AIRDROP_DAILY_POINTS}
+                aria-valuenow={todayPoints}
+                className="mt-3 h-2 overflow-hidden rounded-full bg-wolf-border/40"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-wolf-pink to-wolf-gold transition-[width] duration-500"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-4">
+              <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                Total points
+              </div>
+              <div className="mt-1 text-2xl font-black text-foreground">
+                {progress ? progress.totalPoints : "—"}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-4">
+              <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                Active days
+              </div>
+              <div className="mt-1 text-2xl font-black text-foreground">
+                {progress ? progress.activeDays : "—"}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="daily-tasks-heading" className="mt-10">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="daily-tasks-heading" className="text-lg font-bold sm:text-xl">
+              Today&apos;s tasks
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Complete the action, then mark it done to add today&apos;s points.
+            </p>
+          </div>
+          <p className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
+            <Clock aria-hidden="true" className="size-3.5" />
+            <span>Resets in</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {countdown ?? "--:--:--"}
+            </span>
+          </p>
+        </div>
+
+        {!wallet.address ? (
+          <div className="wolf-card flex flex-col items-center rounded-2xl p-8 text-center">
+            <p className="text-sm text-muted-foreground">
+              Connect the wallet you want to track to see today&apos;s tasks.
+            </p>
+            <button
+              type="button"
+              onClick={openWalletModal}
+              className="wolf-btn-primary wolf-focus-ring mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold"
+            >
+              Connect wallet
+            </button>
+          </div>
+        ) : loading ? (
+          <ul className="space-y-3" aria-label="Loading today's tasks">
+            {AIRDROP_TASKS.map((task) => (
+              <li key={task.key}>
+                <WolfSkeleton flat className="h-24 w-full rounded-2xl" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ol className="space-y-3">
+            {AIRDROP_TASKS.map((task, index) => {
+              const done = completedToday.has(task.key);
+              const { icon: Icon, tile } = TASK_STYLES[task.key];
+              return (
+                <motion.li
+                  key={task.key}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.35, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div
+                    className={`wolf-pool-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5 ${
+                      done ? "border-wolf-green/40" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+                      <span
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-xl border ${tile}`}
+                      >
+                        <Icon aria-hidden="true" className="size-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold text-foreground">{task.label}</h3>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
+                              done
+                                ? "border-wolf-green/40 bg-wolf-green/10 text-wolf-green"
+                                : "border-wolf-gold/40 bg-wolf-gold/10 text-wolf-gold"
+                            }`}
+                          >
+                            +{task.points} {task.points === 1 ? "pt" : "pts"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                          {task.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2 pl-14 sm:justify-end sm:pl-0">
+                      <Link
+                        to={task.href}
+                        className="wolf-focus-ring inline-flex items-center justify-center whitespace-nowrap rounded-xl border border-wolf-border/40 bg-wolf-surface/60 px-3.5 py-2 text-xs font-semibold text-foreground transition-colors hover:border-wolf-pink/50 hover:text-wolf-pink"
+                      >
+                        {task.cta}
+                      </Link>
+                      {done ? (
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-wolf-green/40 bg-wolf-green/10 px-3.5 py-2 text-xs font-semibold text-wolf-green">
+                          <Check aria-hidden="true" className="size-3.5" />
+                          Done today
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => completeTask(task.key)}
+                          className="wolf-btn-gold wolf-focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold"
+                        >
+                          Mark done
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.li>
+              );
+            })}
+          </ol>
+        )}
+
+        <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
+          Progress is saved in this browser and scoped to the connected wallet. Tasks reset at 00:00
+          UTC — claimed points stay in your total.
+        </p>
+      </section>
+    </div>
+  );
+}
