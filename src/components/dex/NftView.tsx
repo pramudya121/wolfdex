@@ -1,4 +1,4 @@
-import { ArrowUpRight, BadgeCheck, Bolt, Crown, ShieldCheck, Sparkles, Ticket } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
 
 const PASSPORT_IMAGE =
   "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/WolfDex%20OG%20Passport.PNG-zDzcrxNAXuSZMlSGFb1nBVEJT6X6ai.png";
@@ -6,18 +6,11 @@ const OPENSEA_URL = "https://opensea.io/item/base/0xc571e7dd11fe3c547f38062ab83d
 
 const benefits = [
   {
-    icon: Bolt,
-    title: "Enhanced incentives",
+    title: "Enhanced airdrop",
     description:
-      "Earn larger incentives and point multipliers across various DeFi activities on the LITVM mainnet.",
+      "Earn larger airdrop allocations and point multipliers across various DeFi activities on the LITVM mainnet.",
   },
   {
-    icon: Ticket,
-    title: "Priority access",
-    description: "Get first access to upcoming features, campaigns, and community events.",
-  },
-  {
-    icon: BadgeCheck,
     title: "Verified OG status",
     description: "Show your verified early-supporter status throughout the WolfDex ecosystem.",
   },
@@ -135,20 +128,22 @@ export default function NftView() {
           </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          {benefits.map(({ icon: Icon, title, description }) => (
-            <article
+        <ul className="grid gap-3 md:grid-cols-2" aria-label="Holder benefits">
+          {benefits.map(({ title, description }) => (
+            <li
               key={title}
-              className="rounded-xl border border-wolf-border/60 bg-wolf-surface/40 p-5 transition-colors hover:border-wolf-cyan/35 hover:bg-wolf-surface/65 sm:p-6"
+              className="flex items-start gap-4 rounded-xl border border-wolf-border/60 bg-wolf-surface/40 p-5 transition-colors hover:border-wolf-cyan/35 hover:bg-wolf-surface/65 sm:p-6"
             >
-              <div className="mb-4 flex size-10 items-center justify-center rounded-lg border border-wolf-cyan/20 bg-wolf-cyan/10 text-wolf-cyan">
-                <Icon aria-hidden="true" className="size-5" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-wolf-cyan text-background">
+                <Check aria-hidden="true" className="size-5" strokeWidth={3} />
+              </span>
+              <div>
+                <h3 className="text-base font-bold text-foreground">{title}</h3>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
               </div>
-              <h3 className="text-base font-bold text-foreground">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
-            </article>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
