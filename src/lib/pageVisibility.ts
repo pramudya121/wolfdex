@@ -50,7 +50,7 @@ export function findPageKey(pathname: string): DexPagePath | undefined {
  * Pages temporarily closed. Visitors see a "Soon" cover instead of the page;
  * only the page manager wallet (PAGE_MANAGER_ADDRESS) can open them. Each entry also covers its sub-routes.
  */
-export const COMING_SOON_PATHS: readonly string[] = ["/launchpad", "/nft", "/airdrop"];
+export const COMING_SOON_PATHS: readonly string[] = ["/launchpad", "/airdrop"];
 
 export function findComingSoonPath(pathname: string): string | undefined {
   return COMING_SOON_PATHS.find((path) => pathname === path || pathname.startsWith(`${path}/`));
