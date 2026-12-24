@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AirdropRouteImport } from './routes/airdrop'
 import { Route as CasinoRouteImport } from './routes/casino'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as DomainsRouteImport } from './routes/domains'
@@ -45,6 +46,11 @@ const IndexRoute = IndexRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AirdropRoute = AirdropRouteImport.update({
+  id: '/airdrop',
+  path: '/airdrop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CasinoRoute = CasinoRouteImport.update({
@@ -177,6 +183,7 @@ const ApiPublicTokenLogoRoute = ApiPublicTokenLogoRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/airdrop': typeof AirdropRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -206,6 +213,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/airdrop': typeof AirdropRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -236,6 +244,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/airdrop': typeof AirdropRoute
   '/casino': typeof CasinoRouteWithChildren
   '/docs': typeof DocsRoute
   '/domains': typeof DomainsRoute
@@ -267,6 +276,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/airdrop'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -296,6 +306,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/airdrop'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/airdrop'
     | '/casino'
     | '/docs'
     | '/domains'
@@ -355,6 +367,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  AirdropRoute: typeof AirdropRoute
   CasinoRoute: typeof CasinoRouteWithChildren
   DocsRoute: typeof DocsRoute
   DomainsRoute: typeof DomainsRoute
@@ -395,6 +408,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/airdrop': {
+      id: '/airdrop'
+      path: '/airdrop'
+      fullPath: '/airdrop'
+      preLoaderRoute: typeof AirdropRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/casino': {
@@ -589,6 +609,7 @@ const CasinoRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  AirdropRoute: AirdropRoute,
   CasinoRoute: CasinoRouteWithChildren,
   DocsRoute: DocsRoute,
   DomainsRoute: DomainsRoute,
