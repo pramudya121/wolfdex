@@ -14,6 +14,8 @@ import {
 import { AIRDROP_DAILY_POINTS, AIRDROP_TASKS, type AirdropTaskKey } from "@/lib/airdrop";
 import { useDexContext } from "@/context/DexContext";
 import { useAirdropTasks } from "@/hooks/useAirdropTasks";
+import { useAirdropLeaderboard } from "@/hooks/useAirdropLeaderboard";
+import { AirdropLeaderboard } from "./airdrop/AirdropLeaderboard";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "./ui/WolfSkeleton";
 
@@ -48,11 +50,28 @@ function useUtcMidnightCountdown() {
 
 export default function AirdropView() {
   const { wallet } = useDexContext();
-  const { progress, loading, completeTask } = useAirdropTasks(wallet.address);
+  const { progress, loading, claiming, completeTask } = useAirdropTasks(
+    wallet.address,
+    wallet.signer ?? null,
+  );
+  const leaderboard = useAirdropLeaderboard(wallet.address);
   const countdown = useUtcMidnightCountdown();
+  const serverMe = leaderboard.board?.me ?? null;
 
-  const completedToday = useMemo(() => new Set(progress?.completedToday ?? []), [progress]);
-  const todayPoints = progress?.todayPoints ?? 0;
+  const completedToday = useMemo(
+    () =>
+      new Set([
+        ...(progress?.completedToday ?? []),
+        ...(leaderboard.board?.myCompletedToday ?? []),
+      ]),
+    [progress, leaderboard.board],
+  );
+  const todayPoints = AIRDROP_TASKS.filter((task) => completedToday.has(task.key)).reduce(
+    (sum, task) => sum + task.points,
+    0,
+  );
+  const totalPoints = serverMe?.totalPoints ?? progress?.totalPoints;
+  const activeDays = serverMe?.activeDays ?? progress?.activeDays;
   const progressPct = Math.min(100, (todayPoints / AIRDROP_DAILY_POINTS) * 100);
 
   return (
@@ -109,18 +128,14 @@ export default function AirdropView() {
               <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
                 Total points
               </div>
-              <div className="mt-1 text-2xl font-black text-foreground">
-                {progress ? progress.totalPoints : "—"}
-              </div>
+              <div className="mt-1 text-2xl font-black text-foreground">{totalPoints ?? "—"}</div>
             </div>
 
             <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-4">
               <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
                 Active days
               </div>
-              <div className="mt-1 text-2xl font-black text-foreground">
-                {progress ? progress.activeDays : "—"}
-              </div>
+              <div className="mt-1 text-2xl font-black text-foreground">{activeDays ?? "—"}</div>
             </div>
           </div>
         </div>
@@ -223,10 +238,12 @@ export default function AirdropView() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => completeTask(task.key)}
-                          className="wolf-btn-gold wolf-focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold"
+                          onClick={() => void completeTask(task.key)}
+                          disabled={claiming !== null}
+                          aria-busy={claiming === task.key}
+                          className="wolf-btn-gold wolf-focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          Mark done
+                          {claiming === task.key ? "Claiming…" : "Mark done"}
                         </button>
                       )}
                     </div>
@@ -238,10 +255,20 @@ export default function AirdropView() {
         )}
 
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-          Progress is saved in this browser and scoped to the connected wallet. Tasks reset at 00:00
-          UTC — claimed points stay in your total.
+          Claims are signed by your wallet (one signature per session) and counted on the shared
+          leaderboard. Tasks reset at 00:00 UTC — claimed points stay in your total.
         </p>
       </section>
+
+      <AirdropLeaderboard
+        wallet={wallet.address ?? null}
+        board={leaderboard.board}
+        loading={leaderboard.loading}
+        refreshing={leaderboard.refreshing}
+        unavailable={leaderboard.unavailable}
+        localTotalPoints={progress?.totalPoints ?? null}
+        onRefresh={leaderboard.refresh}
+      />
     </div>
   );
 }
