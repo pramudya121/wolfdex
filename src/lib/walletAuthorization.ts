@@ -4,7 +4,8 @@ export type WalletAuthorizationPurpose =
   | "ai-agent"
   | "token-logo-upload"
   | "launchpad-metadata"
-  | "ecosystem-dapp";
+  | "ecosystem-dapp"
+  | "airdrop-claim";
 
 export interface WalletAuthorization {
   address: string;
@@ -20,6 +21,7 @@ const PURPOSE_LABELS: Record<WalletAuthorizationPurpose, string> = {
   "token-logo-upload": "token logo upload",
   "launchpad-metadata": "launchpad metadata update",
   "ecosystem-dapp": "ecosystem management",
+  "airdrop-claim": "airdrop task claim",
 };
 
 const AUTHORIZATION_TTL_MS: Record<WalletAuthorizationPurpose, number> = {
@@ -27,6 +29,7 @@ const AUTHORIZATION_TTL_MS: Record<WalletAuthorizationPurpose, number> = {
   "token-logo-upload": 5 * 60 * 1000,
   "launchpad-metadata": 5 * 60 * 1000,
   "ecosystem-dapp": 10 * 60 * 1000,
+  "airdrop-claim": 12 * 60 * 60 * 1000,
 };
 
 export function buildWalletAuthorizationMessage(
