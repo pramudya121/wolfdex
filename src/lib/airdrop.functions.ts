@@ -11,8 +11,9 @@ import { verifyWalletAuthorization } from "@/lib/walletAuthorization";
 
 /**
  * Shared airdrop leaderboard. Reads are public (wallet addresses are already
- * public on-chain); claims require a signature from the claiming wallet and are
- * capped by the database at one claim per task per UTC day.
+ * public on-chain); claims require a signature from the claiming wallet plus a
+ * successful on-chain transaction for that task today, and are capped by the
+ * database at one claim per task per UTC day and one claim per transaction.
  */
 
 export const AIRDROP_CLAIM_RESOURCE = "airdrop:daily-tasks";
@@ -41,8 +42,9 @@ export type AirdropLeaderboardResult =
   | { status: "unavailable" };
 
 export type AirdropClaimResult =
-  | { status: "claimed" | "already-claimed"; points: number }
-  | { status: "unauthorized" | "unavailable"; message: string };
+  | { status: "claimed"; points: number; txHash: string }
+  | { status: "already-claimed"; points: number }
+  | { status: "unauthorized" | "unavailable" | "not-verified"; message: string };
 
 interface LeaderboardRow {
   rank_position: number | string;
@@ -158,18 +160,48 @@ export const claimAirdropTask = createServerFn({ method: "POST" })
     }
 
     const points = airdropPointsFor(data.taskKey);
+    const wallet = signer.toLowerCase();
+    const day = todayUtcDate();
     try {
       const db = await getDb();
+      const existing = await db
+        .from("airdrop_completions")
+        .select("task_key")
+        .eq("wallet", wallet)
+        .eq("day", day)
+        .eq("task_key", data.taskKey)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+      if (existing.error) throw existing.error;
+      if ((existing.data ?? []).length > 0) return { status: "already-claimed", points };
+
+      const { findTaskTransaction } = await import("@/lib/airdropOnchain");
+      const proof = await findTaskTransaction(wallet, data.taskKey, day);
+      if (proof.status === "not-found") {
+        return {
+          status: "not-verified",
+          message:
+            "No successful transaction for this task found today. Complete it on-chain first.",
+        };
+      }
+      if (proof.status === "unavailable") {
+        return {
+          status: "unavailable",
+          message: "Could not reach the block explorer to verify. Try again shortly.",
+        };
+      }
+
       const { data: inserted, error } = await db
         .from("airdrop_completions")
         .upsert(
-          { wallet: signer.toLowerCase(), day: todayUtcDate(), task_key: data.taskKey, points },
+          { wallet, day, task_key: data.taskKey, points, tx_hash: proof.txHash },
           { onConflict: "wallet,day,task_key", ignoreDuplicates: true },
         )
         .select("task_key")
         .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
       if (error) throw error;
-      return { status: inserted && inserted.length > 0 ? "claimed" : "already-claimed", points };
+      return inserted && inserted.length > 0
+        ? { status: "claimed", points, txHash: proof.txHash }
+        : { status: "already-claimed", points };
     } catch (error) {
       console.error("[airdrop] claim failed:", error instanceof Error ? error.message : error);
       return { status: "unavailable", message: "Leaderboard is offline right now." };

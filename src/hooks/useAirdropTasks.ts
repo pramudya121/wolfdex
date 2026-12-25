@@ -185,16 +185,19 @@ export function useAirdropTasks(
           return;
         }
 
-        recordLocally(taskKey);
         const points = airdropPointsFor(taskKey);
         if (result.status === "claimed") {
-          toast.success(`+${points} point${points === 1 ? "" : "s"} claimed — leaderboard updated`);
+          recordLocally(taskKey);
+          toast.success(`Transaction verified — +${points} point${points === 1 ? "" : "s"}`);
         } else if (result.status === "already-claimed") {
+          recordLocally(taskKey);
           toast.info("Already claimed today");
+        } else if (result.status === "not-verified") {
+          toast.error(result.message);
         } else {
-          const message =
-            "message" in result ? result.message : "Leaderboard is offline right now.";
-          toast.warning(`${message} Saved in this browser for now.`);
+          toast.error(
+            "message" in result ? result.message : "Verification is unavailable right now.",
+          );
         }
         void mutateSWR((key) => Array.isArray(key) && key[0] === AIRDROP_LEADERBOARD_KEY);
       } finally {

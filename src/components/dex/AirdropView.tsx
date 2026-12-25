@@ -58,20 +58,17 @@ export default function AirdropView() {
   const countdown = useUtcMidnightCountdown();
   const serverMe = leaderboard.board?.me ?? null;
 
+  // Only server-verified claims count; browser-only history is never trusted.
   const completedToday = useMemo(
-    () =>
-      new Set([
-        ...(progress?.completedToday ?? []),
-        ...(leaderboard.board?.myCompletedToday ?? []),
-      ]),
-    [progress, leaderboard.board],
+    () => new Set(leaderboard.board?.myCompletedToday ?? []),
+    [leaderboard.board],
   );
   const todayPoints = AIRDROP_TASKS.filter((task) => completedToday.has(task.key)).reduce(
     (sum, task) => sum + task.points,
     0,
   );
-  const totalPoints = serverMe?.totalPoints ?? progress?.totalPoints;
-  const activeDays = serverMe?.activeDays ?? progress?.activeDays;
+  const totalPoints = leaderboard.board ? (serverMe?.totalPoints ?? 0) : undefined;
+  const activeDays = leaderboard.board ? (serverMe?.activeDays ?? 0) : undefined;
   const progressPct = Math.min(100, (todayPoints / AIRDROP_DAILY_POINTS) * 100);
 
   return (
@@ -243,7 +240,7 @@ export default function AirdropView() {
                           aria-busy={claiming === task.key}
                           className="wolf-btn-gold wolf-focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {claiming === task.key ? "Claiming…" : "Mark done"}
+                          {claiming === task.key ? "Verifying…" : "Verify & claim"}
                         </button>
                       )}
                     </div>
@@ -255,8 +252,9 @@ export default function AirdropView() {
         )}
 
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-          Claims are signed by your wallet (one signature per session) and counted on the shared
-          leaderboard. Tasks reset at 00:00 UTC — claimed points stay in your total.
+          Complete each task on-chain first, then claim. We check the block explorer for a
+          successful transaction from your wallet today before awarding points — one transaction
+          proves one task. Tasks reset at 00:00 UTC; claimed points stay in your total.
         </p>
       </section>
 
@@ -266,7 +264,7 @@ export default function AirdropView() {
         loading={leaderboard.loading}
         refreshing={leaderboard.refreshing}
         unavailable={leaderboard.unavailable}
-        localTotalPoints={progress?.totalPoints ?? null}
+        localTotalPoints={null}
         onRefresh={leaderboard.refresh}
       />
     </div>
