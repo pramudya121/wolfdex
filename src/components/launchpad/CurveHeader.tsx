@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Copy, ExternalLink, Share2 } from "lucide-react";
+import { Copy, ExternalLink, Share2, Star } from "lucide-react";
 import { toast } from "sonner";
 import type { CurveDetail } from "@/lib/launchpad/chain";
 import { explorerAddressUrl, shortAddress } from "@/lib/launchpad/format";
@@ -15,7 +15,17 @@ async function copyToClipboard(value: string, message: string) {
   }
 }
 
-export default function CurveHeader({ detail, logo }: { detail: CurveDetail; logo: string }) {
+export default function CurveHeader({
+  detail,
+  logo,
+  isWatched = false,
+  onToggleWatch,
+}: {
+  detail: CurveDetail;
+  logo: string;
+  isWatched?: boolean;
+  onToggleWatch?: () => void;
+}) {
   const symbol = detail.symbol ?? "TOKEN";
   const statusLabel = detail.graduated
     ? "Graduated"
@@ -66,6 +76,23 @@ export default function CurveHeader({ detail, logo }: { detail: CurveDetail; log
         </div>
       </div>
       <div className="flex flex-wrap gap-2 shrink-0">
+        {onToggleWatch && (
+          <button
+            type="button"
+            aria-pressed={isWatched}
+            aria-label={
+              isWatched ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`
+            }
+            onClick={onToggleWatch}
+            className={`${secondaryButtonClass} inline-flex items-center gap-1.5`}
+          >
+            <Star
+              className={`h-4 w-4 ${isWatched ? "fill-wolf-pink text-wolf-pink" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{isWatched ? "Watching" : "Watch"}</span>
+          </button>
+        )}
         <button
           type="button"
           aria-label="Copy link to this token"

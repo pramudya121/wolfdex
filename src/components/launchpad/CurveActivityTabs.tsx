@@ -4,8 +4,10 @@ import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
 import { timeAgo } from "@/lib/launchpad/activity";
 import { isZeroAddress, type CurveActivity, type CurveDetail } from "@/lib/launchpad/chain";
+import { useLaunchpadComments } from "@/hooks/useLaunchpadComments";
 import { useLaunchpadHolders } from "@/hooks/useLaunchpadHolders";
 import TopHolders from "@/components/dex/market/TopHolders";
+import CurveCommentsPanel from "./CurveCommentsPanel";
 import {
   explorerAddressUrl,
   fmtDate,
@@ -18,11 +20,12 @@ import {
   weiToUsd,
 } from "@/lib/launchpad/format";
 
-type TabId = "transactions" | "holders" | "contract" | "info";
+type TabId = "transactions" | "comments" | "holders" | "contract" | "info";
 type SideFilter = "all" | "buy" | "sell";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "transactions", label: "Transactions" },
+  { id: "comments", label: "Comments" },
   { id: "holders", label: "Top holders" },
   { id: "contract", label: "Contract" },
   { id: "info", label: "Token info" },
@@ -46,6 +49,14 @@ export default function CurveActivityTabs({
   activityUnavailable: boolean;
 }) {
   const [tab, setTab] = useState<TabId>("transactions");
+  const {
+    comments,
+    isLoading: commentsLoading,
+    error: commentsError,
+    refresh: refreshComments,
+    postComment,
+    deleteComment,
+  } = useLaunchpadComments(detail.token);
 
   return (
     <section aria-label="Token details" className="wolf-card rounded-2xl min-w-0">
@@ -54,24 +65,30 @@ export default function CurveActivityTabs({
         aria-label="Token details"
         className="flex gap-1 overflow-x-auto border-b border-wolf-border/30 px-3 pt-3"
       >
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`tab-${item.id}`}
-            aria-selected={tab === item.id}
-            aria-controls={`panel-${item.id}`}
-            onClick={() => setTab(item.id)}
-            className={`shrink-0 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === item.id
-                ? "border-wolf-pink text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        {TABS.map((item) => {
+          const label =
+            item.id === "comments" && comments.length > 0
+              ? `${item.label} (${comments.length})`
+              : item.label;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              id={`tab-${item.id}`}
+              aria-selected={tab === item.id}
+              aria-controls={`panel-${item.id}`}
+              onClick={() => setTab(item.id)}
+              className={`shrink-0 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+                tab === item.id
+                  ? "border-wolf-pink text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="p-4">
         {tab === "transactions" && (
@@ -79,6 +96,17 @@ export default function CurveActivityTabs({
             detail={detail}
             activity={activity}
             activityUnavailable={activityUnavailable}
+          />
+        )}
+        {tab === "comments" && (
+          <CurveCommentsPanel
+            detail={detail}
+            comments={comments}
+            isLoading={commentsLoading}
+            error={commentsError}
+            onRefresh={() => void refreshComments()}
+            onPost={postComment}
+            onDelete={deleteComment}
           />
         )}
         {tab === "holders" && <LaunchpadHoldersList detail={detail} />}

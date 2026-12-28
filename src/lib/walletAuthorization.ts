@@ -4,6 +4,8 @@ export type WalletAuthorizationPurpose =
   | "ai-agent"
   | "token-logo-upload"
   | "launchpad-metadata"
+  | "launchpad-watchlist"
+  | "launchpad-comment"
   | "ecosystem-dapp"
   | "airdrop-claim";
 
@@ -20,6 +22,8 @@ const PURPOSE_LABELS: Record<WalletAuthorizationPurpose, string> = {
   "ai-agent": "AI assistant access",
   "token-logo-upload": "token logo upload",
   "launchpad-metadata": "launchpad metadata update",
+  "launchpad-watchlist": "launchpad watchlist update",
+  "launchpad-comment": "launchpad comment",
   "ecosystem-dapp": "ecosystem management",
   "airdrop-claim": "airdrop task claim",
 };
@@ -28,6 +32,8 @@ const AUTHORIZATION_TTL_MS: Record<WalletAuthorizationPurpose, number> = {
   "ai-agent": 12 * 60 * 60 * 1000,
   "token-logo-upload": 5 * 60 * 1000,
   "launchpad-metadata": 5 * 60 * 1000,
+  "launchpad-watchlist": 60 * 60 * 1000,
+  "launchpad-comment": 5 * 60 * 1000,
   "ecosystem-dapp": 10 * 60 * 1000,
   "airdrop-claim": 12 * 60 * 60 * 1000,
 };

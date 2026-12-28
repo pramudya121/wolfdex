@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { BigNumber } from "ethers";
 import { Grid2X2, List, Plus, Settings2 } from "lucide-react";
@@ -6,6 +6,7 @@ import { useDexContext } from "@/context/DexContext";
 import { useLaunchpadAdmin } from "@/hooks/useLaunchpadAdmin";
 import { useFactoryInfo, useLaunchpadTokens, useLaunchpadTradeWindows } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
+import { useLaunchpadWatchlist } from "@/hooks/useLaunchpadWatchlist";
 import { useNativeUsdPrice } from "@/hooks/useLtcUsdPrice";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
 import { fmtEth, sameAddress } from "@/lib/launchpad/format";
@@ -76,7 +77,7 @@ export default function LaunchpadView() {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [watchlist, setWatchlist] = useState<ReadonlySet<string>>(() => new Set());
+  const { watchlist, isSynced: watchlistSynced, toggleWatch } = useLaunchpadWatchlist();
 
   const launches = useMemo(
     () =>
@@ -135,16 +136,6 @@ export default function LaunchpadView() {
     setSearch(value);
     setLimit(PAGE_SIZE);
   };
-
-  const toggleWatch = useCallback((address: string) => {
-    setWatchlist((previous) => {
-      const key = address.toLowerCase();
-      const next = new Set(previous);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
 
   return (
     <div className="relative mx-auto max-w-7xl overflow-x-hidden px-4 pt-6 pb-20">
@@ -337,11 +328,15 @@ export default function LaunchpadView() {
           <Notice>
             {launches.length === 0
               ? "No bonding-curve tokens yet. Launch the first one."
-              : filter === "trending" && trendingCount === 0
-                ? loadingTradeWindows
-                  ? "Loading 24-hour activity…"
-                  : "No 24-hour price movement is available. Network activity data may be unavailable."
-                : "No launches match these filters."}
+              : filter === "watchlist"
+                ? watchlistSynced
+                  ? "Your watchlist is empty. Star any token to save it to your wallet."
+                  : "No starred tokens yet. Connect your wallet to sync your watchlist across devices."
+                : filter === "trending" && trendingCount === 0
+                  ? loadingTradeWindows
+                    ? "Loading 24-hour activity…"
+                    : "No 24-hour price movement is available. Network activity data may be unavailable."
+                  : "No launches match these filters."}
           </Notice>
         )}
 
@@ -352,7 +347,7 @@ export default function LaunchpadView() {
               ranks={rankByAddress}
               logos={logoByAddress}
               watched={watchlist}
-              onToggleWatch={toggleWatch}
+              onToggleWatch={(addr) => void toggleWatch(addr)}
               nativeUsd={nativeUsd}
             />
           ) : (
@@ -364,7 +359,7 @@ export default function LaunchpadView() {
                   rank={rankByAddress.get(token.token.toLowerCase()) ?? 0}
                   registryLogo={logoByAddress.get(token.token.toLowerCase()) ?? null}
                   isWatched={watchlist.has(token.token.toLowerCase())}
-                  onToggleWatch={toggleWatch}
+                  onToggleWatch={(addr) => void toggleWatch(addr)}
                   nativeUsd={nativeUsd}
                 />
               ))}
