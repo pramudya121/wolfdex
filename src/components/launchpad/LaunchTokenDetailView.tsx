@@ -4,6 +4,7 @@ import { ethers } from "ethers";
 import { useCurveActivity } from "@/hooks/useCurveActivity";
 import { useCurveDetail } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
+import { useLaunchpadWatchlist } from "@/hooks/useLaunchpadWatchlist";
 import { decodeRpcError } from "@/lib/rpc";
 import CurveActivityTabs from "./CurveActivityTabs";
 import CurveChartPanel from "./CurveChartPanel";
@@ -53,6 +54,7 @@ export default function LaunchTokenDetailView({
     mutate: mutateActivity,
   } = useCurveActivity(detail?.curve, detail?.token);
   const { tokens: registryTokens } = useLaunchpadRegistry();
+  const { isWatched, toggleWatch } = useLaunchpadWatchlist();
 
   if (!isValidAddress) {
     return (
@@ -108,7 +110,12 @@ export default function LaunchTokenDetailView({
 
   return (
     <Shell>
-      <CurveHeader detail={detail} logo={logo} />
+      <CurveHeader
+        detail={detail}
+        logo={logo}
+        isWatched={isWatched(detail.token)}
+        onToggleWatch={() => void toggleWatch(detail.token)}
+      />
 
       <div className="mt-5">
         <CurveStatsRow detail={detail} activity={activity} />

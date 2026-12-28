@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ethers } from "ethers";
 import { ArrowDownRight, ArrowUpRight, Flame, Zap } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
@@ -39,39 +40,43 @@ function TrendList({
             const key = token.token.toLowerCase();
             const change = token.change24hPercent;
             return (
-              <li
-                key={token.token}
-                className="flex items-center gap-2.5 border-t border-wolf-border/25 py-2.5 first:border-t-0"
-              >
-                <span className="w-4 shrink-0 text-center font-mono text-[10px] text-muted-foreground">
-                  {index + 1}
-                </span>
-                <img
-                  src={logos.get(key) || FALLBACK_TOKEN_LOGO}
-                  alt=""
-                  loading="lazy"
-                  className="size-7 shrink-0 rounded-full object-cover"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold">
-                    {token.name || token.symbol || "Unknown token"}
-                  </span>
-                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    {token.symbol || "—"} ·{" "}
-                    {token.marketCapWei && nativeUsd > 0
-                      ? `$${fmtAmount(Number(ethers.utils.formatEther(token.marketCapWei)) * nativeUsd, 2)}`
-                      : "USD unavailable"}
-                  </span>
-                </span>
-                <span
-                  className={`shrink-0 font-mono text-[10px] font-semibold ${direction === "down" ? "text-wolf-red" : direction === "active" ? "text-foreground" : change === null ? "text-muted-foreground" : "text-emerald-400"}`}
+              <li key={token.token} className="border-t border-wolf-border/25 first:border-t-0">
+                <Link
+                  to="/launchpad/$address"
+                  params={{ address: token.token }}
+                  search={{ initialBuy: "" }}
+                  className="flex items-center gap-2.5 rounded-lg py-2.5 transition-colors hover:bg-wolf-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
                 >
-                  {direction === "active"
-                    ? `${token.trades24h ?? "—"} trades`
-                    : change === null
-                      ? "—"
-                      : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}
-                </span>
+                  <span className="w-4 shrink-0 text-center font-mono text-[10px] text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <img
+                    src={logos.get(key) || FALLBACK_TOKEN_LOGO}
+                    alt=""
+                    loading="lazy"
+                    className="size-7 shrink-0 rounded-full object-cover"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold">
+                      {token.name || token.symbol || "Unknown token"}
+                    </span>
+                    <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                      {token.symbol || "—"} ·{" "}
+                      {token.marketCapWei && nativeUsd > 0
+                        ? `$${fmtAmount(Number(ethers.utils.formatEther(token.marketCapWei)) * nativeUsd, 2)}`
+                        : "USD unavailable"}
+                    </span>
+                  </span>
+                  <span
+                    className={`shrink-0 font-mono text-[10px] font-semibold ${direction === "down" ? "text-wolf-red" : direction === "active" ? "text-foreground" : change === null ? "text-muted-foreground" : "text-emerald-400"}`}
+                  >
+                    {direction === "active"
+                      ? `${token.trades24h ?? "—"} trades`
+                      : change === null
+                        ? "—"
+                        : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}
+                  </span>
+                </Link>
               </li>
             );
           })}
@@ -113,37 +118,42 @@ export default function LaunchpadTrendingPanel({
           </p>
         </div>
       </div>
-      <div className="rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-4 py-4 sm:px-5">
-        {topMover ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <img
-              src={logos.get(topMover.token.toLowerCase()) || FALLBACK_TOKEN_LOGO}
-              alt=""
-              className="size-11 rounded-xl border border-wolf-border/40 object-cover"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-wolf-gold">
-                <Flame aria-hidden="true" className="size-3" />
-                Top mover
-              </p>
-              <p className="truncate text-sm font-bold">
-                {topMover.name || topMover.symbol || "Unknown token"}{" "}
-                <span className="font-mono text-xs font-normal text-muted-foreground">
-                  ${topMover.symbol || "—"}
-                </span>
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                {topMover.trades24h ?? 0} trades in the observed 24-hour window
-              </p>
-            </div>
-            <span className="font-mono text-sm font-bold text-emerald-400">
-              +{(topMover.change24hPercent ?? 0).toFixed(2)}%
-            </span>
+      {topMover ? (
+        <Link
+          to="/launchpad/$address"
+          params={{ address: topMover.token }}
+          search={{ initialBuy: "" }}
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-4 py-4 transition-colors hover:border-wolf-pink/50 sm:px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
+        >
+          <img
+            src={logos.get(topMover.token.toLowerCase()) || FALLBACK_TOKEN_LOGO}
+            alt=""
+            className="size-11 rounded-xl border border-wolf-border/40 object-cover"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-wolf-gold">
+              <Flame aria-hidden="true" className="size-3" />
+              Top mover
+            </p>
+            <p className="truncate text-sm font-bold">
+              {topMover.name || topMover.symbol || "Unknown token"}{" "}
+              <span className="font-mono text-xs font-normal text-muted-foreground">
+                ${topMover.symbol || "—"}
+              </span>
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {topMover.trades24h ?? 0} trades in the observed 24-hour window
+            </p>
           </div>
-        ) : (
+          <span className="font-mono text-sm font-bold text-emerald-400">
+            +{(topMover.change24hPercent ?? 0).toFixed(2)}%
+          </span>
+        </Link>
+      ) : (
+        <div className="rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-4 py-4 sm:px-5">
           <p className="text-sm text-muted-foreground">24-hour price data is not available yet.</p>
-        )}
-      </div>
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-3">
         <TrendList
           title="Top gainers · 24h"
