@@ -12,7 +12,7 @@ import {
   type CurveActivity,
   type CurveDetail,
 } from "@/lib/launchpad/chain";
-import { fmtUsd, fmtUsdCompact, weiToUsd } from "@/lib/launchpad/format";
+import { fmtEth, fmtUsd, fmtUsdCompact, weiToUsd } from "@/lib/launchpad/format";
 
 const DAY_SECONDS = 86_400;
 
@@ -33,9 +33,13 @@ export default function CurveStatsRow({
 }) {
   const usdPerNative = useNativeUsdPrice();
   const since = nowSeconds() - DAY_SECONDS;
-  const hasFullDay = activity && !activity.partial && activity.windowSeconds >= DAY_SECONDS;
-  const change24h = hasFullDay ? changePercentSince(activity.trades, detail.priceWei, since) : null;
-  const volume24h = hasFullDay ? volumeWei(tradesSince(activity.trades, since)) : null;
+  const hasFullDay =
+    Boolean(activity) &&
+    (activity!.fullHistory || (!activity!.partial && activity!.windowSeconds >= DAY_SECONDS));
+  const change24h = hasFullDay
+    ? changePercentSince(activity!.trades, detail.priceWei, since)
+    : null;
+  const volume24h = hasFullDay ? volumeWei(tradesSince(activity!.trades, since)) : null;
   const holderSnapshotHint = !activity
     ? "Loading snapshot"
     : activity.partial
@@ -48,19 +52,24 @@ export default function CurveStatsRow({
     {
       label: "Market cap",
       value: fmtUsdCompact(weiToUsd(detail.virtualMarketCapWei, usdPerNative)),
-      hint: "Virtual curve",
+      hint: fmtEth(detail.virtualMarketCapWei, 2),
       primary: true,
     },
-    { label: "Price", value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)) },
+    {
+      label: "Price",
+      value: fmtUsd(weiToUsd(detail.priceWei, usdPerNative)),
+      hint: fmtEth(detail.priceWei, 8),
+    },
     { label: "24h change", value: formatChange(change24h), className: changeClass(change24h) },
     {
       label: "Volume 24h",
-      value: activity?.partial ? "—" : fmtUsdCompact(weiToUsd(volume24h, usdPerNative)),
+      value: hasFullDay ? fmtUsdCompact(weiToUsd(volume24h, usdPerNative)) : "—",
+      hint: hasFullDay ? fmtEth(volume24h, 4) : undefined,
     },
     {
       label: "Liquidity",
       value: fmtUsdCompact(weiToUsd(detail.realEthReserves, usdPerNative)),
-      hint: "Curve reserves",
+      hint: fmtEth(detail.realEthReserves, 4),
     },
     {
       label: "Known holders",

@@ -126,7 +126,12 @@ export default function TokenHoldingsPanel({ detail, onChanged }: TokenHoldingsP
               id="transfer-amount"
               inputMode="decimal"
               value={transfer.amount}
-              onChange={(event) => setTransfer((prev) => ({ ...prev, amount: event.target.value }))}
+              onChange={(event) =>
+                setTransfer((prev) => ({
+                  ...prev,
+                  amount: event.target.value.replace(/,/g, "."),
+                }))
+              }
               placeholder="0.0"
               className={inputClass}
             />
@@ -151,7 +156,7 @@ export default function TokenHoldingsPanel({ detail, onChanged }: TokenHoldingsP
               id="burn-amount"
               inputMode="decimal"
               value={burnAmount}
-              onChange={(event) => setBurnAmount(event.target.value)}
+              onChange={(event) => setBurnAmount(event.target.value.replace(/,/g, "."))}
               placeholder="0.0"
               className={inputClass}
             />
@@ -206,7 +211,12 @@ export default function TokenHoldingsPanel({ detail, onChanged }: TokenHoldingsP
                 id="mint-amount"
                 inputMode="decimal"
                 value={mint.amount}
-                onChange={(event) => setMint((prev) => ({ ...prev, amount: event.target.value }))}
+                onChange={(event) =>
+                  setMint((prev) => ({
+                    ...prev,
+                    amount: event.target.value.replace(/,/g, "."),
+                  }))
+                }
                 placeholder="0.0"
                 className={inputClass}
               />

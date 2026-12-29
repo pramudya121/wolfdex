@@ -58,17 +58,58 @@ export const useLaunchpadTradeWindows = (tokens?: LaunchTokenSummary[]) => {
       const candidates = (tokens ?? []).filter(
         (token) => token.priceWei && token.curve !== "0x0000000000000000000000000000000000000000",
       );
-      const windows = await fetchCurveTradeWindows(
-        candidates.map((token) => ({ curve: token.curve, currentPrice: token.priceWei! })),
+      if (candidates.length === 0) return {};
+
+      const fromSupabase: Record<string, { trades24h: number; change24hPercent: number | null }> =
+        {};
+      try {
+        const tokenList = candidates.map((t) => t.token.toLowerCase()).join(",");
+        const response = await fetch(
+          `/api/public/launchpad-trades?summary=1&tokens=${encodeURIComponent(tokenList)}`,
+        );
+        if (response.ok) {
+          const payload = (await response.json()) as {
+            windows?: Record<string, { trades24h: number; firstPriceWei: string | null }>;
+          };
+          for (const candidate of candidates) {
+            const addr = candidate.token.toLowerCase();
+            const entry = payload.windows?.[addr];
+            if (!entry) continue;
+            const firstPrice =
+              entry.firstPriceWei && /^\d+$/.test(entry.firstPriceWei)
+                ? BigNumber.from(entry.firstPriceWei)
+                : null;
+            const change24hPercent =
+              firstPrice && !firstPrice.isZero() && candidate.priceWei
+                ? Number(
+                    candidate.priceWei.sub(firstPrice).mul(10_000).div(firstPrice).toString(),
+                  ) / 100
+                : null;
+            fromSupabase[addr] = { trades24h: entry.trades24h, change24hPercent };
+          }
+        }
+      } catch {
+        // Fall through to RPC scan below if Supabase summary is unavailable.
+      }
+
+      const missing = candidates.filter(
+        (candidate) => !(candidate.token.toLowerCase() in fromSupabase),
       );
+      const rpcWindows =
+        missing.length > 0
+          ? await fetchCurveTradeWindows(
+              missing.map((token) => ({ curve: token.curve, currentPrice: token.priceWei! })),
+            )
+          : {};
+
       return Object.fromEntries(
-        candidates.map((token) => [
-          token.token.toLowerCase(),
-          windows[token.curve.toLowerCase()] ?? null,
-        ]),
+        candidates.map((token) => {
+          const addr = token.token.toLowerCase();
+          return [addr, fromSupabase[addr] ?? rpcWindows[token.curve.toLowerCase()] ?? null];
+        }),
       );
     },
-    { refreshInterval: 60_000, revalidateOnFocus: false },
+    { refreshInterval: 30_000, revalidateOnFocus: false },
   );
 };
 

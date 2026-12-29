@@ -130,6 +130,11 @@ function TransactionsTable({
   const usdPerNative = useNativeUsdPrice();
   const symbol = detail.symbol ?? "TOKEN";
   const trades = activity?.trades;
+  const buyCount = useMemo(
+    () => (trades ?? []).filter((trade) => trade.side === "buy").length,
+    [trades],
+  );
+  const sellCount = (trades?.length ?? 0) - buyCount;
   const rows = useMemo(
     () =>
       [...(trades ?? [])]
@@ -169,6 +174,8 @@ function TransactionsTable({
               }`}
             >
               {option.label}
+              {option.value === "buy" && buyCount > 0 ? ` (${buyCount})` : ""}
+              {option.value === "sell" && sellCount > 0 ? ` (${sellCount})` : ""}
             </button>
           ))}
         </div>
@@ -179,13 +186,13 @@ function TransactionsTable({
 
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {activity.partial
-            ? "No trades in the cached snapshot. Bounded on-chain activity is still loading."
-            : "No matching trades in the last 24 hours."}
+          {activity.partial && !activity.fullHistory
+            ? "No trades in the cached snapshot. On-chain activity is syncing."
+            : "No matching trades yet."}
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-xs">
+          <table className="w-full min-w-[680px] text-xs tabular-nums">
             <caption className="sr-only">Recent bonding curve trades</caption>
             <thead>
               <tr className="text-left text-muted-foreground border-b border-wolf-border/30">
@@ -193,7 +200,10 @@ function TransactionsTable({
                   Side
                 </th>
                 <th scope="col" className="py-2 pr-3 font-medium">
-                  Amount
+                  Tokens
+                </th>
+                <th scope="col" className="py-2 pr-3 font-medium">
+                  Size ({CHAIN_CONFIG.symbol})
                 </th>
                 <th scope="col" className="py-2 pr-3 font-medium">
                   Value (USD)
@@ -213,50 +223,64 @@ function TransactionsTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map((trade, index) => (
-                <tr key={`${trade.txHash}-${index}`} className="border-b border-wolf-border/20">
-                  <td className="py-2 pr-3">
-                    <span
-                      className={`font-semibold ${trade.side === "buy" ? "text-emerald-400" : "text-rose-400"}`}
-                    >
-                      {trade.side === "buy" ? "BUY" : "SELL"}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-3 font-mono">
-                    {fmtTokens(trade.tokenAmount, detail.decimals, 2)} {symbol}
-                  </td>
-                  <td className="py-2 pr-3 font-mono">
-                    {fmtUsd(weiToUsd(trade.ethWei, usdPerNative))}
-                  </td>
-                  <td className="py-2 pr-3 font-mono">
-                    {fmtUsd(weiToUsd(trade.priceWei, usdPerNative))}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <a
-                      href={explorerAddressUrl(trade.account)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-mono text-wolf-pink hover:underline"
-                    >
-                      {shortAddress(trade.account)}
-                    </a>
-                  </td>
-                  <td className="py-2 pr-3 text-muted-foreground whitespace-nowrap">
-                    {timeAgo(trade.timestamp)}
-                  </td>
-                  <td className="py-2">
-                    <a
-                      href={`${CHAIN_CONFIG.blockExplorer}/tx/${trade.txHash}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Open transaction ${shortAddress(trade.txHash)}`}
-                      className="text-wolf-pink hover:opacity-80"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
-                  </td>
-                </tr>
-              ))}
+              {rows.map((trade) => {
+                const isCreator = trade.account.toLowerCase() === detail.creator.toLowerCase();
+                return (
+                  <tr
+                    key={`${trade.txHash.toLowerCase()}:${trade.logIndex}`}
+                    className="border-b border-wolf-border/20"
+                  >
+                    <td className="py-2 pr-3">
+                      <span
+                        className={`font-semibold ${trade.side === "buy" ? "text-emerald-400" : "text-rose-400"}`}
+                      >
+                        {trade.side === "buy" ? "BUY" : "SELL"}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">
+                      {fmtTokens(trade.tokenAmount, detail.decimals, 2)} {symbol}
+                    </td>
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">
+                      {fmtEth(trade.ethWei, 4)}
+                    </td>
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">
+                      {fmtUsd(weiToUsd(trade.ethWei, usdPerNative))}
+                    </td>
+                    <td className="py-2 pr-3 font-mono whitespace-nowrap">
+                      {fmtUsd(weiToUsd(trade.priceWei, usdPerNative))}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      <a
+                        href={explorerAddressUrl(trade.account)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-mono text-wolf-pink hover:underline"
+                      >
+                        {shortAddress(trade.account)}
+                      </a>
+                      {isCreator && (
+                        <span className="ml-1.5 rounded bg-wolf-pink/15 px-1.5 py-0.5 text-[10px] font-semibold text-wolf-pink">
+                          DEV
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2 pr-3 text-muted-foreground whitespace-nowrap">
+                      {timeAgo(trade.timestamp)}
+                    </td>
+                    <td className="py-2">
+                      <a
+                        href={`${CHAIN_CONFIG.blockExplorer}/tx/${trade.txHash}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open transaction ${shortAddress(trade.txHash)}`}
+                        className="text-wolf-pink hover:opacity-80"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

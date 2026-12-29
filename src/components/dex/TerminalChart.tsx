@@ -164,6 +164,24 @@ export default function TerminalChart({
       });
 
       const precision = pricePrecision(lastPrice || 1);
+      const priceAutoscale = (
+        original: () => import("lightweight-charts").AutoscaleInfo | null,
+      ) => {
+        const info = original();
+        if (!info?.priceRange) return info;
+        const { minValue, maxValue } = info.priceRange;
+        const mid = (minValue + maxValue) / 2;
+        if (!(mid > 0)) return info;
+        const minSpan = mid * 0.06;
+        if (maxValue - minValue >= minSpan) return info;
+        return {
+          ...info,
+          priceRange: {
+            minValue: Math.max(0, mid - minSpan / 2),
+            maxValue: mid + minSpan / 2,
+          },
+        };
+      };
       const priceSeries =
         mode === "candles"
           ? chart.addSeries(LC.CandlestickSeries, {
@@ -174,6 +192,7 @@ export default function TerminalChart({
               wickUpColor: UP,
               wickDownColor: DOWN,
               priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) },
+              autoscaleInfoProvider: priceAutoscale,
             })
           : chart.addSeries(LC.AreaSeries, {
               lineColor: GOLD,
@@ -181,14 +200,25 @@ export default function TerminalChart({
               topColor: "rgba(232,193,90,0.30)",
               bottomColor: "rgba(232,193,90,0)",
               priceFormat: { type: "price", precision, minMove: Math.pow(10, -precision) },
+              autoscaleInfoProvider: priceAutoscale,
             });
 
       const volSeries = chart.addSeries(LC.HistogramSeries, {
         priceFormat: { type: "volume" },
         priceScaleId: "",
         color: "rgba(233,64,168,0.40)",
+        autoscaleInfoProvider: (
+          original: () => import("lightweight-charts").AutoscaleInfo | null,
+        ) => {
+          const info = original();
+          if (!info?.priceRange) return info;
+          return {
+            ...info,
+            priceRange: { minValue: 0, maxValue: Math.max(info.priceRange.maxValue, 0.0001) },
+          };
+        },
       });
-      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
 
       chart.subscribeCrosshairMove((param) => {
         const legend = legendRef.current;

@@ -216,7 +216,8 @@ async function handle(request: Request) {
       return json(409, {
         error: "This signed upload has already been used or could not be stored.",
       });
-    return json(201, { path });
+    const { data: urlData } = supabaseAdmin.storage.from("token-logos").getPublicUrl(path);
+    return json(201, { path, publicUrl: urlData?.publicUrl || null });
   } catch {
     return json(500, { error: "Logo upload failed. Please retry with a new wallet signature." });
   }

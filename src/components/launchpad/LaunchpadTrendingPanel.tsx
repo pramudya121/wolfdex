@@ -3,7 +3,7 @@ import { ethers } from "ethers";
 import { ArrowDownRight, ArrowUpRight, Flame, Zap } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
 import { fmtAmount } from "@/lib/launchpad/format";
-import { FALLBACK_TOKEN_LOGO } from "./ui";
+import { TokenLogoImage } from "./ui";
 
 interface LaunchpadTrendingPanelProps {
   tokens: LaunchTokenSummary[];
@@ -50,8 +50,8 @@ function TrendList({
                   <span className="w-4 shrink-0 text-center font-mono text-[10px] text-muted-foreground">
                     {index + 1}
                   </span>
-                  <img
-                    src={logos.get(key) || FALLBACK_TOKEN_LOGO}
+                  <TokenLogoImage
+                    src={logos.get(key)}
                     alt=""
                     loading="lazy"
                     className="size-7 shrink-0 rounded-full object-cover"
@@ -125,8 +125,8 @@ export default function LaunchpadTrendingPanel({
           search={{ initialBuy: "" }}
           className="flex flex-wrap items-center gap-3 rounded-xl border border-wolf-border/40 bg-wolf-surface/50 px-4 py-4 transition-colors hover:border-wolf-pink/50 sm:px-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-pink"
         >
-          <img
-            src={logos.get(topMover.token.toLowerCase()) || FALLBACK_TOKEN_LOGO}
+          <TokenLogoImage
+            src={logos.get(topMover.token.toLowerCase())}
             alt=""
             className="size-11 rounded-xl border border-wolf-border/40 object-cover"
           />

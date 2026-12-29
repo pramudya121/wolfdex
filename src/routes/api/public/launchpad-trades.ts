@@ -1,17 +1,50 @@
 import { ethers } from "ethers";
 import { createFileRoute } from "@tanstack/react-router";
 import { CHAIN_CONFIG } from "@/config/contracts";
+import { BONDING_CURVE_ABI } from "@/config/launchpadAbis";
 import { factoryAt } from "@/lib/launchpad/chain";
 import { getReadProvider } from "@/lib/rpc";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const CHAIN_ID = CHAIN_CONFIG.chainId;
-const MAX_BODY_BYTES = 2_048;
+const MAX_BODY_BYTES = 8_192;
+const DEFAULT_LIMIT = 500;
+const MAX_LIMIT = 1_000;
+const MAX_SYNC_PAGES = 10;
+const MAX_BATCH_TXS = 20;
+const SECONDS_PER_DAY = 86_400;
 const db = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
-const curveInterface = new ethers.utils.Interface([
-  "event Bought(address indexed buyer, uint256 ethIn, uint256 ethRefunded, uint256 tokensOut, uint256 price, uint256 progress)",
-  "event Sold(address indexed seller, uint256 tokensIn, uint256 ethOut, uint256 price)",
-]);
+const curveInterface = new ethers.utils.Interface(BONDING_CURVE_ABI);
+const BOUGHT_TOPIC = curveInterface.getEventTopic("Bought").toLowerCase();
+const SOLD_TOPIC = curveInterface.getEventTopic("Sold").toLowerCase();
+
+const curveByTokenCache = new Map<string, string>();
+
+type TradeRow = {
+  chain_id: number;
+  curve_address: string;
+  token_address: string;
+  transaction_hash: string;
+  log_index: number;
+  block_number: number;
+  block_hash: string;
+  block_timestamp: number;
+  side: "buy" | "sell";
+  account_address: string;
+  eth_wei: string;
+  token_amount: string;
+  price_wei: string;
+};
+
+type ExplorerLogItem = {
+  block_number?: string | number;
+  block_hash?: string;
+  block_timestamp?: string;
+  transaction_hash?: string;
+  index?: string | number;
+  data?: string;
+  topics?: Array<string | null>;
+};
 
 function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
@@ -25,7 +58,14 @@ function validOrigin(request: Request) {
   if (!value) return false;
   try {
     const origin = new URL(value);
-    return origin.origin === value && origin.origin === new URL(request.url).origin;
+    return (
+      origin.origin === value &&
+      origin.origin === new URL(request.url).origin &&
+      !origin.username &&
+      !origin.password &&
+      (origin.protocol === "https:" ||
+        (origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname)))
+    );
   } catch {
     return false;
   }
@@ -40,135 +80,383 @@ async function readBody(request: Request) {
 }
 
 async function getCurveForToken(token: string) {
+  const cacheKey = token.toLowerCase();
+  const cached = curveByTokenCache.get(cacheKey);
+  if (cached) return cached;
+
   const info = await factoryAt().getTokenInfo(token);
   const curve = String(info.curve ?? info[0] ?? "");
   if (!ethers.utils.isAddress(curve) || curve === ethers.constants.AddressZero) return null;
-  return ethers.utils.getAddress(curve);
+  const checksum = ethers.utils.getAddress(curve);
+  curveByTokenCache.set(cacheKey, checksum);
+  if (curveByTokenCache.size > 500) {
+    const oldest = curveByTokenCache.keys().next().value;
+    if (oldest) curveByTokenCache.delete(oldest);
+  }
+  return checksum;
+}
+
+function parseCurveLogToRow(
+  log: { topics: string[]; data: string; logIndex: number },
+  context: {
+    curve: string;
+    token: string;
+    transactionHash: string;
+    blockNumber: number;
+    blockHash: string;
+    blockTimestamp: number;
+  },
+): TradeRow | null {
+  try {
+    const parsed = curveInterface.parseLog({ topics: log.topics, data: log.data });
+    const values = parsed.args;
+    if (parsed.name === "Bought") {
+      const ethSpent = (values.ethIn as ethers.BigNumber).sub(
+        values.ethRefunded as ethers.BigNumber,
+      );
+      const tokenAmount = values.tokensOut as ethers.BigNumber;
+      if (ethSpent.lte(0) || tokenAmount.lte(0)) return null;
+      return {
+        chain_id: CHAIN_ID,
+        curve_address: context.curve.toLowerCase(),
+        token_address: context.token.toLowerCase(),
+        transaction_hash: context.transactionHash.toLowerCase(),
+        log_index: log.logIndex,
+        block_number: context.blockNumber,
+        block_hash: context.blockHash.toLowerCase(),
+        block_timestamp: context.blockTimestamp,
+        side: "buy",
+        account_address: String(values.buyer).toLowerCase(),
+        eth_wei: ethSpent.toString(),
+        token_amount: tokenAmount.toString(),
+        price_wei: String(values.price),
+      };
+    }
+    if (parsed.name === "Sold") {
+      const tokenAmount = values.tokensIn as ethers.BigNumber;
+      const ethOut = values.ethOut as ethers.BigNumber;
+      if (ethOut.lte(0) || tokenAmount.lte(0)) return null;
+      return {
+        chain_id: CHAIN_ID,
+        curve_address: context.curve.toLowerCase(),
+        token_address: context.token.toLowerCase(),
+        transaction_hash: context.transactionHash.toLowerCase(),
+        log_index: log.logIndex,
+        block_number: context.blockNumber,
+        block_hash: context.blockHash.toLowerCase(),
+        block_timestamp: context.blockTimestamp,
+        side: "sell",
+        account_address: String(values.seller).toLowerCase(),
+        eth_wei: ethOut.toString(),
+        token_amount: tokenAmount.toString(),
+        price_wei: String(values.price),
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function stripPublicTrade(row: TradeRow) {
+  return {
+    transaction_hash: row.transaction_hash,
+    log_index: row.log_index,
+    block_number: row.block_number,
+    block_timestamp: row.block_timestamp,
+    side: row.side,
+    account_address: row.account_address,
+    eth_wei: row.eth_wei,
+    token_amount: row.token_amount,
+    price_wei: row.price_wei,
+  };
+}
+
+async function readSummary(request: Request) {
+  const url = new URL(request.url);
+  const tokensParam = url.searchParams.get("tokens") ?? "";
+  const tokens = [
+    ...new Set(
+      tokensParam
+        .split(",")
+        .map((item) => item.trim().toLowerCase())
+        .filter((item) => ethers.utils.isAddress(item))
+        .slice(0, 60),
+    ),
+  ];
+  if (tokens.length === 0) return json(200, { windows: {} });
+
+  const since = Math.floor(Date.now() / 1_000) - SECONDS_PER_DAY;
+  try {
+    const { data, error } = await db
+      .from("launchpad_curve_trades")
+      .select("token_address, price_wei, block_number, log_index, block_timestamp")
+      .eq("chain_id", CHAIN_ID)
+      .in("token_address", tokens)
+      .gte("block_timestamp", since)
+      .order("block_number", { ascending: true })
+      .order("log_index", { ascending: true })
+      .limit(5_000);
+    if (error) throw error;
+
+    const windows: Record<string, { trades24h: number; firstPriceWei: string | null }> = {};
+    for (const row of data ?? []) {
+      const token = String(row.token_address).toLowerCase();
+      const entry = windows[token];
+      if (!entry) {
+        windows[token] = { trades24h: 1, firstPriceWei: String(row.price_wei) };
+      } else {
+        entry.trades24h += 1;
+      }
+    }
+    return json(200, { windows });
+  } catch {
+    return json(503, { error: "Could not read trade summary." });
+  }
 }
 
 async function readTrades(request: Request) {
   const url = new URL(request.url);
+  if (url.searchParams.get("summary") === "1") {
+    return readSummary(request);
+  }
   const token = url.searchParams.get("token") ?? "";
   if (!ethers.utils.isAddress(token))
     return json(400, { error: "A valid token address is required." });
+  const rawLimit = Number(url.searchParams.get("limit") ?? DEFAULT_LIMIT);
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_LIMIT)
+    : DEFAULT_LIMIT;
   try {
     const curve = await getCurveForToken(ethers.utils.getAddress(token));
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
-    const { data, error } = await db
+    const { data, error, count } = await db
       .from("launchpad_curve_trades")
       .select(
         "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+        { count: "exact" },
       )
       .eq("chain_id", CHAIN_ID)
       .eq("curve_address", curve.toLowerCase())
       .order("block_number", { ascending: false })
       .order("log_index", { ascending: false })
-      .limit(50);
+      .limit(limit);
     if (error) throw error;
-    return json(200, { trades: data ?? [] });
+    return json(200, { trades: data ?? [], totalCount: count ?? data?.length ?? 0 });
   } catch {
     return json(503, { error: "Could not read launchpad trades." });
   }
+}
+
+async function syncFromExplorer(token: string, curve: string) {
+  const rows: TradeRow[] = [];
+  let nextParams: Record<string, string | number> | null = null;
+  let historyComplete = false;
+
+  for (let page = 0; page < MAX_SYNC_PAGES; page += 1) {
+    const url = new URL(`/api/v2/addresses/${curve}/logs`, CHAIN_CONFIG.blockExplorer);
+    for (const [key, value] of Object.entries(nextParams ?? {})) {
+      if (/^[a-zA-Z0-9_]+$/.test(key) && (typeof value === "string" || typeof value === "number")) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+    if (!response.ok) throw new Error(`Explorer returned ${response.status}`);
+    const payload = (await response.json()) as {
+      items?: ExplorerLogItem[];
+      next_page_params?: Record<string, string | number> | null;
+    };
+    if (!Array.isArray(payload.items)) throw new Error("Invalid explorer response");
+
+    for (const item of payload.items) {
+      const cleanTopics = Array.isArray(item.topics)
+        ? item.topics.filter((t): t is string => typeof t === "string" && t.length > 0)
+        : [];
+      const topic0 = cleanTopics[0]?.toLowerCase();
+      if (topic0 !== BOUGHT_TOPIC && topic0 !== SOLD_TOPIC) continue;
+      const blockNumber = Number(item.block_number);
+      const logIndex = Number(item.index);
+      const timestamp = Math.floor(Date.parse(String(item.block_timestamp ?? "")) / 1_000);
+      if (
+        typeof item.transaction_hash !== "string" ||
+        !/^0x[0-9a-f]{64}$/i.test(item.transaction_hash) ||
+        typeof item.block_hash !== "string" ||
+        !/^0x[0-9a-f]{64}$/i.test(item.block_hash) ||
+        typeof item.data !== "string" ||
+        !/^0x(?:[0-9a-f]{2})+$/i.test(item.data) ||
+        !Number.isSafeInteger(blockNumber) ||
+        blockNumber < 0 ||
+        !Number.isSafeInteger(logIndex) ||
+        logIndex < 0 ||
+        !Number.isFinite(timestamp) ||
+        timestamp <= 0
+      ) {
+        continue;
+      }
+      const parsed = parseCurveLogToRow(
+        { topics: cleanTopics, data: item.data, logIndex },
+        {
+          curve,
+          token,
+          transactionHash: item.transaction_hash,
+          blockNumber,
+          blockHash: item.block_hash,
+          blockTimestamp: timestamp,
+        },
+      );
+      if (parsed) rows.push(parsed);
+    }
+
+    nextParams = payload.next_page_params ?? null;
+    if (!nextParams) {
+      historyComplete = true;
+      break;
+    }
+  }
+
+  if (rows.length > 0) {
+    const { error } = await db.from("launchpad_curve_trades").upsert(rows, {
+      onConflict: "chain_id,transaction_hash,log_index",
+      ignoreDuplicates: true,
+    });
+    if (error) throw error;
+  }
+
+  const { data: stored, error: readError } = await db
+    .from("launchpad_curve_trades")
+    .select(
+      "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+    )
+    .eq("chain_id", CHAIN_ID)
+    .eq("curve_address", curve.toLowerCase())
+    .order("block_number", { ascending: false })
+    .order("log_index", { ascending: false })
+    .limit(MAX_LIMIT);
+  if (readError) throw readError;
+
+  return {
+    indexed: rows.length,
+    historyComplete,
+    trades: stored ?? [],
+  };
+}
+
+async function indexTransactions(
+  provider: ethers.providers.Provider,
+  token: string,
+  curve: string,
+  hashes: string[],
+) {
+  const uniqueHashes = [...new Set(hashes.map((hash) => hash.toLowerCase()))].slice(
+    0,
+    MAX_BATCH_TXS,
+  );
+  const blockTimestampMap = new Map<number, { hash: string; timestamp: number }>();
+  const rows: TradeRow[] = [];
+
+  for (const transactionHash of uniqueHashes) {
+    const receipt = await provider.getTransactionReceipt(transactionHash);
+    if (!receipt || receipt.status !== 1) continue;
+    if (receipt.to?.toLowerCase() !== curve.toLowerCase()) continue;
+
+    let blockMeta = blockTimestampMap.get(receipt.blockNumber);
+    if (!blockMeta) {
+      const block = await provider.getBlock(receipt.blockNumber);
+      if (!block || !/^0x[0-9a-f]{64}$/i.test(block.hash)) continue;
+      blockMeta = { hash: block.hash.toLowerCase(), timestamp: block.timestamp };
+      blockTimestampMap.set(receipt.blockNumber, blockMeta);
+    }
+
+    for (const log of receipt.logs) {
+      if (log.address.toLowerCase() !== curve.toLowerCase()) continue;
+      const parsed = parseCurveLogToRow(
+        { topics: log.topics, data: log.data, logIndex: log.logIndex },
+        {
+          curve,
+          token,
+          transactionHash: receipt.transactionHash,
+          blockNumber: receipt.blockNumber,
+          blockHash: blockMeta.hash,
+          blockTimestamp: blockMeta.timestamp,
+        },
+      );
+      if (parsed) rows.push(parsed);
+    }
+  }
+
+  return rows;
 }
 
 async function indexTransaction(request: Request) {
   if (!validOrigin(request)) return json(403, { error: "A same-origin request is required." });
   const bodyText = await readBody(request);
   if (bodyText === null) return json(413, { error: "Request is too large." });
-  let body: { transactionHash?: unknown; token?: unknown };
+  let body: {
+    transactionHash?: unknown;
+    transactionHashes?: unknown;
+    token?: unknown;
+    sync?: unknown;
+  };
   try {
     body = JSON.parse(bodyText) as typeof body;
   } catch {
     return json(400, { error: "Invalid request body." });
   }
-  if (
-    typeof body.transactionHash !== "string" ||
-    !/^0x[0-9a-f]{64}$/i.test(body.transactionHash) ||
-    typeof body.token !== "string" ||
-    !ethers.utils.isAddress(body.token)
-  )
-    return json(400, { error: "A valid transaction hash and token address are required." });
+  if (typeof body.token !== "string" || !ethers.utils.isAddress(body.token)) {
+    return json(400, { error: "A valid token address is required." });
+  }
 
   try {
     const token = ethers.utils.getAddress(body.token);
     const curve = await getCurveForToken(token);
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
-    const provider = getReadProvider();
-    const receipt = await provider.getTransactionReceipt(body.transactionHash);
-    if (!receipt) return json(404, { error: "Trade transaction was not found." });
-    if (receipt.status !== 1) return json(422, { error: "Trade transaction did not succeed." });
-    if (receipt.to?.toLowerCase() !== curve.toLowerCase()) {
-      return json(422, { error: "Transaction was not sent to the verified bonding curve." });
-    }
-    const block = await provider.getBlock(receipt.blockNumber);
-    if (!block || !/^0x[0-9a-f]{64}$/i.test(block.hash)) {
-      return json(503, { error: "Could not verify the trade block." });
+
+    if (body.sync === true) {
+      return json(200, await syncFromExplorer(token, curve));
     }
 
-    const rows = receipt.logs.flatMap((log) => {
-      if (log.address.toLowerCase() !== curve.toLowerCase()) return [];
-      try {
-        const parsed = curveInterface.parseLog(log);
-        const values = parsed.args;
-        if (parsed.name === "Bought") {
-          const ethSpent = (values.ethIn as ethers.BigNumber).sub(
-            values.ethRefunded as ethers.BigNumber,
-          );
-          const tokenAmount = values.tokensOut as ethers.BigNumber;
-          if (ethSpent.lte(0) || tokenAmount.lte(0)) return [];
-          return [
-            {
-              chain_id: CHAIN_ID,
-              curve_address: curve.toLowerCase(),
-              token_address: token.toLowerCase(),
-              transaction_hash: receipt.transactionHash.toLowerCase(),
-              log_index: log.logIndex,
-              block_number: receipt.blockNumber,
-              block_hash: block.hash.toLowerCase(),
-              block_timestamp: block.timestamp,
-              side: "buy",
-              account_address: String(values.buyer).toLowerCase(),
-              eth_wei: ethSpent.toString(),
-              token_amount: tokenAmount.toString(),
-              price_wei: String(values.price),
-            },
-          ];
-        }
-        if (parsed.name === "Sold") {
-          const tokenAmount = values.tokensIn as ethers.BigNumber;
-          const ethOut = values.ethOut as ethers.BigNumber;
-          if (ethOut.lte(0) || tokenAmount.lte(0)) return [];
-          return [
-            {
-              chain_id: CHAIN_ID,
-              curve_address: curve.toLowerCase(),
-              token_address: token.toLowerCase(),
-              transaction_hash: receipt.transactionHash.toLowerCase(),
-              log_index: log.logIndex,
-              block_number: receipt.blockNumber,
-              block_hash: block.hash.toLowerCase(),
-              block_timestamp: block.timestamp,
-              side: "sell",
-              account_address: String(values.seller).toLowerCase(),
-              eth_wei: ethOut.toString(),
-              token_amount: tokenAmount.toString(),
-              price_wei: String(values.price),
-            },
-          ];
-        }
-      } catch {
-        return [];
+    const hashList: string[] = [];
+    if (typeof body.transactionHash === "string") {
+      if (!/^0x[0-9a-f]{64}$/i.test(body.transactionHash)) {
+        return json(400, { error: "A valid transaction hash is required." });
       }
-      return [];
-    });
-    if (rows.length === 0)
-      return json(422, { error: "Transaction contains no verified bonding-curve trade event." });
+      hashList.push(body.transactionHash);
+    } else if (Array.isArray(body.transactionHashes)) {
+      for (const candidate of body.transactionHashes.slice(0, MAX_BATCH_TXS)) {
+        if (typeof candidate === "string" && /^0x[0-9a-f]{64}$/i.test(candidate)) {
+          hashList.push(candidate);
+        }
+      }
+    }
+
+    if (hashList.length === 0) {
+      return json(400, { error: "A valid transaction hash or sync flag is required." });
+    }
+
+    const provider = getReadProvider();
+    const isSingle = typeof body.transactionHash === "string";
+    if (isSingle) {
+      const receipt = await provider.getTransactionReceipt(hashList[0]);
+      if (!receipt) return json(404, { error: "Trade transaction was not found." });
+      if (receipt.status !== 1) return json(422, { error: "Trade transaction did not succeed." });
+      if (receipt.to?.toLowerCase() !== curve.toLowerCase()) {
+        return json(422, { error: "Transaction was not sent to the verified bonding curve." });
+      }
+    }
+
+    const rows = await indexTransactions(provider, token, curve, hashList);
+    if (rows.length === 0) {
+      return isSingle
+        ? json(422, { error: "Transaction contains no verified bonding-curve trade event." })
+        : json(200, { indexed: 0, trades: [] });
+    }
+
     const { error } = await db.from("launchpad_curve_trades").upsert(rows, {
       onConflict: "chain_id,transaction_hash,log_index",
       ignoreDuplicates: true,
     });
     if (error) throw error;
-    return json(200, { indexed: rows.length });
+    return json(200, { indexed: rows.length, trades: rows.map(stripPublicTrade) });
   } catch {
     return json(503, { error: "Could not verify or store this bonding-curve trade." });
   }

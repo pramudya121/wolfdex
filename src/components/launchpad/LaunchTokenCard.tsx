@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Star, TrendingDown, TrendingUp } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
 import { fmtUsd, fmtUsdCompact, shortAddress, weiToUsd } from "@/lib/launchpad/format";
-import { Badge, FALLBACK_TOKEN_LOGO } from "./ui";
+import { Badge, TokenLogoImage } from "./ui";
 
 interface LaunchTokenCardProps {
   token: LaunchTokenSummary;
@@ -52,8 +52,8 @@ export default function LaunchTokenCard({
       />
 
       <div className="relative aspect-[16/8] overflow-hidden bg-wolf-dark">
-        <img
-          src={registryLogo || FALLBACK_TOKEN_LOGO}
+        <TokenLogoImage
+          src={registryLogo}
           alt={`${name} logo`}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"

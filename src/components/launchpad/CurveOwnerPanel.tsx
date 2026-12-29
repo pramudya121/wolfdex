@@ -1,10 +1,19 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ethers } from "ethers";
-import { Settings2 } from "lucide-react";
+import { ImagePlus, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { BONDING_CURVE_ABI } from "@/config/launchpadAbis";
 import { useDexContext } from "@/context/DexContext";
 import { useContractWrite } from "@/hooks/useContractWrite";
+import { useLaunchpadAdmin } from "@/hooks/useLaunchpadAdmin";
+import { updateTokenMetadata, type RegistryToken } from "@/hooks/useLaunchpadRegistry";
+import { uploadSignedLogo } from "@/lib/logoUpload";
+import {
+  launchpadMetadataResource,
+  normalizeLaunchpadSocialLinks,
+  type LaunchpadSocialLinks,
+} from "@/lib/launchpad/socialLinks";
+import { createWalletAuthorization } from "@/lib/walletAuthorization";
 import type { CurveDetail } from "@/lib/launchpad/chain";
 import {
   fmtEth,
@@ -19,13 +28,27 @@ import {
   Notice,
   Panel,
   Stat,
+  TokenLogoImage,
   inputClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from "./ui";
 
+const PROFILE_SOCIAL_FIELDS: Array<{
+  key: keyof LaunchpadSocialLinks;
+  label: string;
+  placeholder: string;
+}> = [
+  { key: "website", label: "Website", placeholder: "https://your-project.com" },
+  { key: "x", label: "X / Twitter", placeholder: "https://x.com/your-project" },
+  { key: "telegram", label: "Telegram", placeholder: "https://t.me/your-community" },
+  { key: "discord", label: "Discord", placeholder: "https://discord.gg/your-community" },
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/your-project" },
+];
+
 interface CurveOwnerPanelProps {
   detail: CurveDetail;
+  registryToken?: RegistryToken;
   onChanged: () => void;
 }
 
@@ -43,11 +66,17 @@ function SubSection({ id, title, children }: { id: string; title: string; childr
   );
 }
 
-export default function CurveOwnerPanel({ detail, onChanged }: CurveOwnerPanelProps) {
+export default function CurveOwnerPanel({
+  detail,
+  registryToken,
+  onChanged,
+}: CurveOwnerPanelProps) {
   const { wallet } = useDexContext();
+  const { isAdmin } = useLaunchpadAdmin();
   const account = wallet.address;
   const isCreator = sameAddress(detail.creator, account);
   const isCurveOwner = sameAddress(detail.curveOwner, account);
+  const canEditProfile = isCreator || isAdmin;
   const { pending, run } = useContractWrite(detail.curve, BONDING_CURVE_ABI, onChanged);
 
   const [fees, setFees] = useState({ protocol: "", creator: "" });
@@ -58,6 +87,75 @@ export default function CurveOwnerPanel({ detail, onChanged }: CurveOwnerPanelPr
     durationSeconds: "",
     cooldownSeconds: "",
   });
+  const [profileLogoFile, setProfileLogoFile] = useState<File | null>(null);
+  const [profileLogoPreview, setProfileLogoPreview] = useState<string | null>(null);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [socialDraft, setSocialDraft] = useState<LaunchpadSocialLinks>(() => {
+    try {
+      return normalizeLaunchpadSocialLinks(registryToken?.social_links);
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      setSocialDraft(normalizeLaunchpadSocialLinks(registryToken?.social_links));
+    } catch {
+      setSocialDraft({});
+    }
+  }, [registryToken?.social_links]);
+
+  useEffect(() => {
+    if (!profileLogoFile) {
+      setProfileLogoPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(profileLogoFile);
+    setProfileLogoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [profileLogoFile]);
+
+  const submitProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!wallet.signer || !account || profileSaving) return;
+    let cleanSocialLinks: LaunchpadSocialLinks;
+    try {
+      cleanSocialLinks = normalizeLaunchpadSocialLinks(socialDraft);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Enter valid social profile links.");
+      return;
+    }
+
+    setProfileSaving(true);
+    try {
+      const authorization = await createWalletAuthorization(
+        wallet.signer,
+        account,
+        "launchpad-metadata",
+        window.location.origin,
+        launchpadMetadataResource(detail.token, cleanSocialLinks),
+      );
+      let uploadedLogoUrl: string | undefined;
+      if (profileLogoFile) {
+        uploadedLogoUrl = await uploadSignedLogo(
+          profileLogoFile,
+          authorization,
+          "launchpad-metadata",
+        );
+      }
+      await updateTokenMetadata(detail.token, uploadedLogoUrl, cleanSocialLinks, authorization);
+      setProfileLogoFile(null);
+      const fileInput = document.getElementById("curve-profile-logo") as HTMLInputElement | null;
+      if (fileInput) fileInput.value = "";
+      onChanged();
+      toast.success("Token profile updated");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update token profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
 
   const submitFees = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -113,7 +211,7 @@ export default function CurveOwnerPanel({ detail, onChanged }: CurveOwnerPanelPr
   return (
     <Panel
       title="Curve management"
-      description="Creator fees, graduation, and curve owner controls"
+      description="Token profile, creator fees, graduation, and curve owner controls"
       icon={<Settings2 className="h-5 w-5 text-wolf-pink" />}
     >
       <div className="space-y-6">
@@ -136,6 +234,85 @@ export default function CurveOwnerPanel({ detail, onChanged }: CurveOwnerPanelPr
             </button>
           )}
         </SubSection>
+
+        {canEditProfile && (
+          <SubSection id="profile-heading" title="Token logo & social links">
+            <form onSubmit={(event) => void submitProfile(event)} className="space-y-4">
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-wolf-border/60 bg-wolf-dark/40 p-4">
+                <TokenLogoImage
+                  src={profileLogoPreview || registryToken?.logo_url}
+                  alt={`${detail.symbol ?? "Token"} logo preview`}
+                  className="size-14 shrink-0 rounded-xl border border-wolf-border/40 object-cover bg-wolf-surface"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <label
+                    htmlFor="curve-profile-logo"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground"
+                  >
+                    <ImagePlus className="size-4 text-wolf-pink" aria-hidden="true" />
+                    Upload new logo (PNG, JPG, WEBP · max 5 MB)
+                  </label>
+                  <input
+                    id="curve-profile-logo"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={profileSaving}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      if (!file) {
+                        setProfileLogoFile(null);
+                        return;
+                      }
+                      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+                        toast.error("Choose a PNG, JPG, or WEBP image.");
+                        event.target.value = "";
+                        setProfileLogoFile(null);
+                        return;
+                      }
+                      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+                        toast.error("Choose an image smaller than 5 MB.");
+                        event.target.value = "";
+                        setProfileLogoFile(null);
+                        return;
+                      }
+                      setProfileLogoFile(file);
+                    }}
+                    className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-wolf-pink file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Signed with your wallet and stored securely on the server (no gas fee).
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {PROFILE_SOCIAL_FIELDS.map(({ key, label, placeholder }) => (
+                  <Field key={key} id={`curve-social-${key}`} label={label}>
+                    <input
+                      id={`curve-social-${key}`}
+                      type="url"
+                      inputMode="url"
+                      maxLength={500}
+                      value={socialDraft[key] ?? ""}
+                      onChange={(event) =>
+                        setSocialDraft((prev) => ({ ...prev, [key]: event.target.value }))
+                      }
+                      placeholder={placeholder}
+                      disabled={profileSaving}
+                      className={inputClass}
+                    />
+                  </Field>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={profileSaving || pending !== null}
+                className={primaryButtonClass}
+              >
+                {profileSaving ? "Saving profile…" : "Save logo & profile"}
+              </button>
+            </form>
+          </SubSection>
+        )}
 
         {isCreator && (
           <SubSection id="creator-heading" title="Creator">

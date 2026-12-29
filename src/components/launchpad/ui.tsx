@@ -1,6 +1,39 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 export const FALLBACK_TOKEN_LOGO = "/images/wdex-logo.png";
+
+export function TokenLogoImage({
+  src,
+  alt,
+  className = "",
+  loading = "lazy",
+}: {
+  src?: string | null;
+  alt: string;
+  className?: string;
+  loading?: "lazy" | "eager";
+}) {
+  const normalizedSrc = src?.trim() || FALLBACK_TOKEN_LOGO;
+  const [currentSrc, setCurrentSrc] = useState(normalizedSrc);
+
+  useEffect(() => {
+    setCurrentSrc(normalizedSrc);
+  }, [normalizedSrc]);
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading={loading}
+      onError={() => {
+        if (currentSrc !== FALLBACK_TOKEN_LOGO) {
+          setCurrentSrc(FALLBACK_TOKEN_LOGO);
+        }
+      }}
+      className={className}
+    />
+  );
+}
 
 export const inputClass =
   "mt-1 w-full px-4 py-3 rounded-xl bg-wolf-dark text-foreground border border-wolf-border focus:border-wolf-red/60 focus:outline-none text-base font-mono disabled:cursor-not-allowed disabled:text-muted-foreground";

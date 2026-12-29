@@ -139,8 +139,8 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
       const socialLinks = normalizeLaunchpadSocialLinks(socialInput);
       let authorization: WalletAuthorization | null = null;
       let logoUrl: string | null = null;
-      let logoUploadFailed = false;
-      let registryUpdateFailed = false;
+      let logoUploadFailed: string | null = null;
+      let registryUpdateFailed: string | null = null;
       if (logoFile || Object.keys(socialLinks).length > 0) {
         try {
           const creatorAddress = await signer.getAddress();
@@ -151,22 +151,25 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
             window.location.origin,
             launchpadMetadataResource(token, socialLinks),
           );
-        } catch {
-          registryUpdateFailed = true;
+        } catch (authError) {
+          registryUpdateFailed =
+            authError instanceof Error ? authError.message : "Metadata signature was cancelled.";
         }
       }
       if (logoFile && authorization) {
         try {
           logoUrl = await uploadSignedLogo(logoFile, authorization, "launchpad-metadata");
-        } catch {
-          logoUploadFailed = true;
+        } catch (uploadError) {
+          logoUploadFailed =
+            uploadError instanceof Error ? uploadError.message : "Logo upload failed.";
         }
       }
       try {
         await registerToken(transactionHash, logoUrl, socialLinks, authorization);
         void mutate((key) => Array.isArray(key) && key[0] === "launchpad:tokens");
-      } catch {
-        registryUpdateFailed = true;
+      } catch (registerError) {
+        registryUpdateFailed =
+          registerError instanceof Error ? registerError.message : "Registry update failed.";
       }
       addToken({
         address: token,
@@ -183,13 +186,14 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
       });
       if (registryUpdateFailed) {
         toast.warning("Token is live, but its profile links or logo could not be saved.", {
-          description: "Your on-chain token remains available in the launchpad.",
+          description: `${registryUpdateFailed} You can upload your logo anytime under Curve management on the token page.`,
         });
       }
-      if (logoUploadFailed)
-        toast.warning(
-          "Token created, but its logo was not uploaded. You can still use the default logo.",
-        );
+      if (logoUploadFailed) {
+        toast.warning("Token created, but its logo was not uploaded.", {
+          description: `${logoUploadFailed} You can upload it anytime under Curve management on the token page.`,
+        });
+      }
       void navigate({
         to: "/launchpad/$address",
         params: { address: token },

@@ -52,8 +52,10 @@ export default function LaunchTokenDetailView({
     error: activityError,
     isLoading: activityLoading,
     mutate: mutateActivity,
+    addConfirmedTrade,
+    refreshCachedTrades,
   } = useCurveActivity(detail?.curve, detail?.token);
-  const { tokens: registryTokens } = useLaunchpadRegistry();
+  const { tokens: registryTokens, refresh: refreshRegistry } = useLaunchpadRegistry();
   const { isWatched, toggleWatch } = useLaunchpadWatchlist();
 
   if (!isValidAddress) {
@@ -106,6 +108,14 @@ export default function LaunchTokenDetailView({
   const refresh = () => {
     void mutate();
     void mutateActivity();
+    void refreshCachedTrades();
+    void refreshRegistry();
+  };
+  const handleTraded = (trade?: import("@/lib/launchpad/chain").CurveTrade) => {
+    if (trade) addConfirmedTrade(trade);
+    void mutate();
+    void mutateActivity();
+    void refreshCachedTrades();
   };
 
   return (
@@ -126,8 +136,8 @@ export default function LaunchTokenDetailView({
           <Notice tone="warn">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
-                {activity?.partial
-                  ? "The bounded RPC snapshot could not be loaded. Cached trades and the live-price baseline remain available."
+                {activity?.fullHistory || activity?.partial
+                  ? "The live RPC snapshot could not be refreshed. Supabase trade history remains visible."
                   : "Activity could not be loaded from the network. Chart and holder data may be incomplete."}
               </span>
               <button
@@ -143,11 +153,7 @@ export default function LaunchTokenDetailView({
       )}
       {activityLoading && (
         <p className="mt-5 text-sm text-muted-foreground" role="status">
-          {activity?.partial
-            ? "Cached trades and the live-price baseline are available while a bounded on-chain snapshot loads…"
-            : activity
-              ? "Refreshing bounded on-chain activity in the background…"
-              : "Loading cached trades and the live-price baseline…"}
+          Loading trades and live curve data…
         </p>
       )}
 
@@ -168,7 +174,11 @@ export default function LaunchTokenDetailView({
           aria-label="Trade and token details"
           className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20"
         >
-          <CurveTradePanel detail={detail} onTraded={refresh} initialBuyAmount={initialBuyAmount} />
+          <CurveTradePanel
+            detail={detail}
+            onTraded={handleTraded}
+            initialBuyAmount={initialBuyAmount}
+          />
           <CurveInfoCard
             detail={detail}
             trades={activity?.trades}
@@ -180,7 +190,7 @@ export default function LaunchTokenDetailView({
       </div>
 
       <section aria-label="Token management" className="mt-8 space-y-4">
-        <CurveOwnerPanel detail={detail} onChanged={refresh} />
+        <CurveOwnerPanel detail={detail} registryToken={registryToken} onChanged={refresh} />
         <TokenHoldingsPanel detail={detail} onChanged={refresh} />
       </section>
     </Shell>

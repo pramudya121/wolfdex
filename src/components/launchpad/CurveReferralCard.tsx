@@ -10,9 +10,9 @@ export default function CurveReferralCard({ detail }: { detail: CurveDetail }) {
   const { wallet } = useDexContext();
   const account = wallet.address;
   const { data: referral } = useReferralState(account);
-  const referralLink = account
-    ? `${window.location.origin}/launchpad/${detail.token}?ref=${account}`
-    : null;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const referralLink =
+    account && origin ? `${origin}/launchpad/${detail.token}?ref=${account}` : null;
 
   const referredBy =
     referral?.referrer && !isZeroAddress(referral.referrer)

@@ -190,8 +190,8 @@ export default function LaunchpadView() {
             </h2>
             <p className="text-xs text-muted-foreground" aria-live="polite">
               {isLoading && !tokens
-                ? "Loading the latest 30 launches…"
-                : `${visible.length} of ${launches.length} launches · ${filter === "trending" ? "ranked by 24h change" : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`} · latest 30`}
+                ? "Loading launches…"
+                : `${visible.length} of ${launches.length} loaded · ${filter === "trending" ? "ranked by 24h change" : `sorted by ${SORTS.find((option) => option.id === sort)?.label.toLowerCase()}`}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -249,8 +249,9 @@ export default function LaunchpadView() {
           <select
             id="market-sort"
             value={sort}
+            disabled={filter === "trending"}
             onChange={(event) => setSort(event.target.value as MarketSort)}
-            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none"
+            className="rounded-xl border border-wolf-border/40 bg-wolf-surface px-3 py-2 text-sm text-foreground focus:border-wolf-red/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           >
             {SORTS.map((option) => (
               <option key={option.id} value={option.id}>

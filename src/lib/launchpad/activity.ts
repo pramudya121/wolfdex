@@ -27,7 +27,168 @@ export interface Candle {
   close: number;
 }
 
+export interface CandleVolume {
+  time: number;
+  value: number;
+  color: string;
+}
+
+export interface BuildCandlesOptions {
+  baseline?: { price: number; timestamp: number };
+  feeBps?: number | null;
+  tokenDecimals?: number;
+  volumeScale?: number;
+}
+
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/**
+ * Recovers the exact pre-trade spot price (in native units per token) for a constant-product
+ * bonding-curve trade using its post-trade spot price and executed amounts.
+ */
+export function estimatePreTradePrice(
+  trade: Pick<CurveTrade, "side" | "ethWei" | "tokenAmount" | "priceWei">,
+  feeBps: number | null | undefined,
+  tokenDecimals = 18,
+): number | null {
+  const eth = Number(ethers.utils.formatEther(trade.ethWei));
+  const tok = Number(ethers.utils.formatUnits(trade.tokenAmount, tokenDecimals));
+  const p1 = Number(ethers.utils.formatEther(trade.priceWei));
+  if (
+    !(eth > 0 && tok > 0 && p1 > 0) ||
+    !Number.isFinite(eth) ||
+    !Number.isFinite(tok) ||
+    !Number.isFinite(p1)
+  ) {
+    return null;
+  }
+  const safeFeeBps =
+    typeof feeBps === "number" && Number.isFinite(feeBps) && feeBps >= 0 && feeBps < 5_000
+      ? feeBps
+      : 0;
+  const feeMult = 1 - safeFeeBps / 10_000;
+  if (feeMult <= 0) return null;
+
+  if (trade.side === "buy") {
+    const dx = eth * feeMult;
+    const denom = p1 * tok - dx;
+    if (denom <= 0) return null;
+    const y1 = (dx * tok) / denom;
+    const x1 = p1 * y1;
+    const p0 = (x1 - dx) / (y1 + tok);
+    return Number.isFinite(p0) && p0 > 0 && p0 < p1 ? p0 : null;
+  }
+
+  const dx = eth / feeMult;
+  const denom = dx - p1 * tok;
+  if (denom <= 0) return null;
+  const y1 = (dx * tok) / denom;
+  if (y1 <= tok) return null;
+  const x1 = p1 * y1;
+  const p0 = (x1 + dx) / (y1 - tok);
+  return Number.isFinite(p0) && p0 > p1 ? p0 : null;
+}
+
+/** Picks an initial interval that frames the token's trade history cleanly without overcrowding. */
+export function pickDefaultTimeframe(trades: CurveTrade[] | undefined): ChartTimeframe {
+  if (!trades || trades.length < 2) return CHART_TIMEFRAMES[1]; // 5m
+  const first = trades[0]?.timestamp ?? 0;
+  const last = trades[trades.length - 1]?.timestamp ?? 0;
+  const span = Math.max(0, last - first);
+  if (span > 4 * 86_400) return CHART_TIMEFRAMES[4]; // 4h
+  if (span > 12 * 3_600) return CHART_TIMEFRAMES[3]; // 1h
+  if (span > 2 * 3_600) return CHART_TIMEFRAMES[2]; // 15m
+  if (span > 30 * 60) return CHART_TIMEFRAMES[1]; // 5m
+  return CHART_TIMEFRAMES[0]; // 1m
+}
+
+/** Groups trades (sorted ascending) into OHLC candles and direction-matched proportional volume bars. */
+export function buildCandlesWithVolume(
+  trades: CurveTrade[],
+  bucketSeconds: number,
+  scale: number,
+  options: BuildCandlesOptions = {},
+): { candles: Candle[]; volumes: CandleVolume[] } {
+  const { baseline, feeBps, tokenDecimals = 18, volumeScale = 1 } = options;
+  if (!(scale > 0) || !(bucketSeconds > 0)) {
+    return { candles: [], volumes: [] };
+  }
+
+  const ordered = [...trades]
+    .filter((trade) => trade.timestamp > 0)
+    .sort(
+      (a, b) =>
+        a.timestamp - b.timestamp || a.blockNumber - b.blockNumber || a.logIndex - b.logIndex,
+    );
+
+  if (ordered.length === 0) {
+    if (baseline && baseline.price > 0 && baseline.timestamp > 0) {
+      const price = baseline.price * scale;
+      const time = Math.floor(baseline.timestamp / bucketSeconds) * bucketSeconds;
+      return {
+        candles: [{ time, open: price, high: price, low: price, close: price }],
+        volumes: [{ time, value: 0, color: "rgba(52, 211, 153, 0.45)" }],
+      };
+    }
+    return { candles: [], volumes: [] };
+  }
+
+  const buckets = new Map<number, { candle: Candle; volume: number }>();
+  let previousPrice: number | null = null;
+
+  for (let i = 0; i < ordered.length; i += 1) {
+    const trade = ordered[i];
+    const price = Number(ethers.utils.formatEther(trade.priceWei)) * scale;
+    if (!Number.isFinite(price) || price <= 0) continue;
+
+    const tradeVolume = Number(ethers.utils.formatEther(trade.ethWei)) * volumeScale;
+    const safeVolume = Number.isFinite(tradeVolume) && tradeVolume > 0 ? tradeVolume : 0;
+    const time = Math.floor(trade.timestamp / bucketSeconds) * bucketSeconds;
+    const existing = buckets.get(time);
+
+    if (existing) {
+      existing.candle.high = Math.max(existing.candle.high, price);
+      existing.candle.low = Math.min(existing.candle.low, price);
+      existing.candle.close = price;
+      existing.volume += safeVolume;
+    } else {
+      let open = previousPrice;
+      if (open === null) {
+        const preNative = estimatePreTradePrice(trade, feeBps, tokenDecimals);
+        open =
+          preNative !== null
+            ? preNative * scale
+            : baseline && baseline.price > 0
+              ? baseline.price * scale
+              : price;
+      }
+      buckets.set(time, {
+        candle: {
+          time,
+          open,
+          high: Math.max(open, price),
+          low: Math.min(open, price),
+          close: price,
+        },
+        volume: safeVolume,
+      });
+    }
+    previousPrice = price;
+  }
+
+  const sortedEntries = [...buckets.values()].sort((a, b) => a.candle.time - b.candle.time);
+  const candles = sortedEntries.map((entry) => entry.candle);
+  const volumes: CandleVolume[] = sortedEntries.map((entry) => ({
+    time: entry.candle.time,
+    value: entry.volume,
+    color:
+      entry.candle.close >= entry.candle.open
+        ? "rgba(52, 211, 153, 0.55)"
+        : "rgba(244, 63, 94, 0.55)",
+  }));
+
+  return { candles, volumes };
+}
 
 /** Groups trades (ascending by time) into OHLC candles. `scale` converts the native price into the displayed unit. */
 export function buildCandles(
@@ -35,43 +196,14 @@ export function buildCandles(
   bucketSeconds: number,
   scale: number,
   baseline?: { price: number; timestamp: number },
+  feeBps?: number | null,
+  tokenDecimals = 18,
 ): Candle[] {
-  if (
-    trades.length === 0 &&
-    baseline &&
-    baseline.price > 0 &&
-    baseline.timestamp > 0 &&
-    scale > 0
-  ) {
-    const price = baseline.price * scale;
-    const time = Math.floor(baseline.timestamp / bucketSeconds) * bucketSeconds;
-    return [{ time, open: price, high: price, low: price, close: price }];
-  }
-
-  const buckets = new Map<number, Candle>();
-  let previousPrice: number | null = null;
-  for (const trade of trades) {
-    if (!trade.timestamp) continue;
-    const price = Number(ethers.utils.formatEther(trade.priceWei)) * scale;
-    const time = Math.floor(trade.timestamp / bucketSeconds) * bucketSeconds;
-    const candle = buckets.get(time);
-    if (candle) {
-      candle.high = Math.max(candle.high, price);
-      candle.low = Math.min(candle.low, price);
-      candle.close = price;
-    } else {
-      const open = previousPrice ?? price;
-      buckets.set(time, {
-        time,
-        open,
-        high: Math.max(open, price),
-        low: Math.min(open, price),
-        close: price,
-      });
-    }
-    previousPrice = price;
-  }
-  return [...buckets.values()].sort((a, b) => a.time - b.time);
+  return buildCandlesWithVolume(trades, bucketSeconds, scale, {
+    baseline,
+    feeBps,
+    tokenDecimals,
+  }).candles;
 }
 
 /** Percentage change from the first trade at or after `sinceTimestamp` to the current price. */

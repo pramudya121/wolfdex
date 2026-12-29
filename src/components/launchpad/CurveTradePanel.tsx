@@ -11,7 +11,12 @@ import {
   useTokenAllowance,
   useTokenBalance,
 } from "@/hooks/useLaunchpad";
-import { discountBps, type CurveDetail, type TradeSide } from "@/lib/launchpad/chain";
+import {
+  discountBps,
+  type CurveDetail,
+  type CurveTrade,
+  type TradeSide,
+} from "@/lib/launchpad/chain";
 import { fmtEth, fmtPercentFromBps, fmtTokens, parseAmount } from "@/lib/launchpad/format";
 import { sendLaunchpadTx } from "@/lib/launchpad/tx";
 import { decodeRpcError } from "@/lib/rpc";
@@ -22,9 +27,29 @@ const QUICK_SELL_PERCENTAGES = [25, 50, 75, 100];
 const SLIPPAGE_PRESETS = [0.5, 1, 3, 5];
 const DEFAULT_SLIPPAGE_PERCENT = 1;
 
+async function persistTradeWithRetry(transactionHash: string, token: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch("/api/public/launchpad-trades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transactionHash, token }),
+      });
+      if (response.ok) return true;
+      if (response.status >= 400 && response.status < 500 && response.status !== 404) {
+        return false;
+      }
+    } catch {
+      // Retry transient network errors.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_500 * (attempt + 1)));
+  }
+  return false;
+}
+
 interface CurveTradePanelProps {
   detail: CurveDetail;
-  onTraded: () => void;
+  onTraded: (trade?: CurveTrade) => void;
   initialBuyAmount?: string;
 }
 
@@ -69,6 +94,45 @@ export default function CurveTradePanel({
   const minOut = quoteValue ? discountBps(quoteValue, slippageBps) : null;
   const needsApproval = side === "sell" && !!amount && !!allowance && allowance.lt(amount);
   const isInitialBuyStep = initialBuyPending && side === "buy";
+
+  const priceImpactPct = useMemo(() => {
+    if (
+      !amount ||
+      !quoteValue ||
+      !detail.virtualEthReserves ||
+      !detail.virtualTokenReserves ||
+      detail.virtualTokenReserves.isZero() ||
+      detail.virtualEthReserves.isZero() ||
+      feeBps === null
+    ) {
+      return null;
+    }
+    const vEth = Number(ethers.utils.formatEther(detail.virtualEthReserves));
+    const vTok = Number(ethers.utils.formatUnits(detail.virtualTokenReserves, detail.decimals));
+    if (!(vEth > 0 && vTok > 0)) return null;
+    const spot = vEth / vTok;
+    if (side === "buy") {
+      const dx = Number(ethers.utils.formatEther(amount)) * (1 - feeBps / 10_000);
+      const dy = Number(ethers.utils.formatUnits(quoteValue, detail.decimals));
+      if (!(dy < vTok)) return null;
+      const after = (vEth + dx) / (vTok - dy);
+      return ((after - spot) / spot) * 100;
+    }
+    const dxTok = Number(ethers.utils.formatUnits(amount, detail.decimals));
+    const dyEthGross =
+      Number(ethers.utils.formatEther(quoteValue)) / Math.max(0.0001, 1 - feeBps / 10_000);
+    if (!(dyEthGross < vEth)) return null;
+    const after = (vEth - dyEthGross) / (vTok + dxTok);
+    return ((after - spot) / spot) * 100;
+  }, [
+    amount,
+    quoteValue,
+    detail.virtualEthReserves,
+    detail.virtualTokenReserves,
+    detail.decimals,
+    feeBps,
+    side,
+  ]);
 
   const quoteText = (() => {
     if (!amount) return "—";
@@ -148,31 +212,64 @@ export default function CurveTradePanel({
             )
           : await sendLaunchpadTx<ContractReceipt>("Sell", () => curve.sell(amount, minOut));
       if (receipt) {
+        let confirmedTrade: CurveTrade | undefined;
+        const parsedCurveLogs = receipt.logs
+          .filter((log) => log.address.toLowerCase() === detail.curve.toLowerCase())
+          .map((log) => {
+            try {
+              return { log, parsed: curve.interface.parseLog(log) };
+            } catch {
+              return null;
+            }
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
         if (side === "buy") {
-          const boughtEvent = receipt.logs
-            .filter((log) => log.address.toLowerCase() === detail.curve.toLowerCase())
-            .map((log) => {
-              try {
-                return curve.interface.parseLog(log);
-              } catch {
-                return null;
-              }
-            })
-            .find((event) => event?.name === "Bought");
-          const refunded = boughtEvent?.args?.ethRefunded as BigNumber | undefined;
-          if (refunded?.gt(0)) setLastRefund(refunded);
+          const bought = parsedCurveLogs.find((entry) => entry.parsed.name === "Bought");
+          if (bought) {
+            const refunded = bought.parsed.args.ethRefunded as BigNumber;
+            if (refunded?.gt(0)) setLastRefund(refunded);
+            const ethSpent = (bought.parsed.args.ethIn as BigNumber).sub(refunded);
+            confirmedTrade = {
+              side: "buy",
+              txHash: receipt.transactionHash.toLowerCase(),
+              logIndex: bought.log.logIndex,
+              account: String(bought.parsed.args.buyer),
+              ethWei: ethSpent,
+              tokenAmount: bought.parsed.args.tokensOut as BigNumber,
+              priceWei: bought.parsed.args.price as BigNumber,
+              blockNumber: receipt.blockNumber,
+              timestamp: Math.floor(Date.now() / 1_000),
+            };
+          }
+        } else {
+          const sold = parsedCurveLogs.find((entry) => entry.parsed.name === "Sold");
+          if (sold) {
+            confirmedTrade = {
+              side: "sell",
+              txHash: receipt.transactionHash.toLowerCase(),
+              logIndex: sold.log.logIndex,
+              account: String(sold.parsed.args.seller),
+              ethWei: sold.parsed.args.ethOut as BigNumber,
+              tokenAmount: sold.parsed.args.tokensIn as BigNumber,
+              priceWei: sold.parsed.args.price as BigNumber,
+              blockNumber: receipt.blockNumber,
+              timestamp: Math.floor(Date.now() / 1_000),
+            };
+          }
         }
-        void fetch("/api/public/launchpad-trades", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transactionHash: receipt.transactionHash, token: detail.token }),
-        }).catch(() => undefined);
+
+        // Persist confirmed trade in Supabase with retry so reloads and other visitors stay fast.
+        void persistTradeWithRetry(receipt.transactionHash, detail.token).then((saved) => {
+          if (saved) onTraded();
+        });
+
         setInitialBuyPending(false);
         setInput("");
         void mutateBalance();
         void mutateAllowance();
         void mutateUserState();
-        onTraded();
+        onTraded(confirmedTrade);
       }
     } finally {
       setPending(null);
@@ -217,7 +314,9 @@ export default function CurveTradePanel({
               }}
               className={`py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                 side === option
-                  ? "bg-wolf-red/20 text-foreground border border-wolf-red/40"
+                  ? option === "buy"
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                    : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -277,6 +376,22 @@ export default function CurveTradePanel({
             <dd className="break-words font-semibold">{minText}</dd>
           </div>
           <div className="min-w-0">
+            <dt className="text-muted-foreground">Price impact (est.)</dt>
+            <dd
+              className={`font-semibold font-mono ${
+                priceImpactPct === null
+                  ? ""
+                  : priceImpactPct >= 0
+                    ? "text-emerald-400"
+                    : "text-rose-400"
+              }`}
+            >
+              {priceImpactPct === null
+                ? "—"
+                : `${priceImpactPct >= 0 ? "+" : ""}${priceImpactPct.toFixed(2)}%`}
+            </dd>
+          </div>
+          <div className="min-w-0">
             <dt className="text-muted-foreground">Curve fees</dt>
             <dd className="font-semibold">{fmtPercentFromBps(feeBps)}</dd>
           </div>
@@ -290,14 +405,14 @@ export default function CurveTradePanel({
                   : "Not enabled"}
             </dd>
           </div>
-          <div className="min-w-0 col-span-2">
+          <div className="min-w-0">
             <dt className="text-muted-foreground">Launch protection</dt>
-            <dd className="font-semibold">
+            <dd className="font-semibold truncate">
               {detail.antiSnipeActive
-                ? "Anti-sniping active"
+                ? "Anti-snipe active"
                 : detail.cooldownSeconds && detail.cooldownSeconds > 0
-                  ? `${detail.cooldownSeconds}s trade cooldown`
-                  : "Standard curve protection"}
+                  ? `${detail.cooldownSeconds}s cooldown`
+                  : "Standard"}
             </dd>
           </div>
         </dl>
