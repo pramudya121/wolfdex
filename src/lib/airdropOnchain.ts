@@ -1,61 +1,113 @@
+import { ethers } from "ethers";
+import {
+  AGGREGATOR_ABI,
+  CASINO_ABI,
+  DNS_BASE_REGISTRAR_ABI,
+  DNS_CONTROLLER_ABI,
+  DNS_REGISTRY_ABI,
+  DNS_RESOLVER_ABI,
+  FARMING_ABI,
+  ROUTER_ABI,
+} from "@/config/abis";
 import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
 import type { AirdropTaskKey } from "@/lib/airdrop";
 
 /**
- * Server-side proof that a wallet actually did an airdrop task today. Each task
- * needs a successful transaction, sent by the wallet itself during the current
- * UTC day, to the contract (and for the router, the function) behind it.
+ * Server-side proof that a wallet actually completed an airdrop task today.
+ * Each task requires a successful transaction sent by the wallet itself during
+ * the current UTC day calling an allowed user-facing function on the contract.
+ * Admin/owner-only methods are explicitly excluded.
  */
 
-const ROUTER_SWAP_SELECTORS = new Set([
-  "0x38ed1739", // swapExactTokensForTokens
-  "0x8803dbee", // swapTokensForExactTokens
-  "0x7ff36ab5", // swapExactETHForTokens
-  "0x4a25d94a", // swapTokensForExactETH
-  "0x18cbafe5", // swapExactTokensForETH
-  "0xfb3bdb41", // swapETHForExactTokens
-  "0x5c11d795", // swapExactTokensForTokensSupportingFeeOnTransferTokens
-  "0xb6f9de95", // swapExactETHForTokensSupportingFeeOnTransferTokens
-  "0x791ac947", // swapExactTokensForETHSupportingFeeOnTransferTokens
-]);
-
-const ROUTER_ADD_LIQUIDITY_SELECTORS = new Set([
-  "0xe8e33700", // addLiquidity
-  "0xf305d719", // addLiquidityETH
-]);
-
-const lower = (address: string) => address.toLowerCase();
-const ROUTER = lower(CONTRACTS.ROUTER);
-
-interface TaskRule {
-  contracts: Set<string>;
-  matches?: (tx: { to: string; selector: string }) => boolean;
+function selectorsFromAbi(abi: string[], names: readonly string[]): Set<string> {
+  const iface = new ethers.utils.Interface(abi);
+  return new Set(names.map((name) => iface.getSighash(name).toLowerCase()));
 }
 
-const TASK_RULES: Record<AirdropTaskKey, TaskRule> = {
+const lower = (address: string) => address.toLowerCase();
+
+const CONTRACT_SELECTORS: Record<string, Set<string>> = {
+  [lower(CONTRACTS.AGGREGATOR)]: selectorsFromAbi(AGGREGATOR_ABI, ["executeSwap"]),
+  [lower(CONTRACTS.FARMING)]: selectorsFromAbi(FARMING_ABI, [
+    "deposit",
+    "withdraw",
+    "emergencyWithdraw",
+  ]),
+  [lower(CONTRACTS.CASINO)]: selectorsFromAbi(CASINO_ABI, [
+    "playCoinflip",
+    "playLuckyWheel",
+    "playPlinko",
+    "playRoulette",
+    "playRPS",
+    "playSlot",
+    "playSpinToWin",
+    "playVideoPoker",
+  ]),
+  [lower(CONTRACTS.DNS_CONTROLLER)]: selectorsFromAbi(DNS_CONTROLLER_ABI, [
+    "commit",
+    "register",
+    "renew",
+  ]),
+  [lower(CONTRACTS.DNS_RESOLVER)]: selectorsFromAbi(DNS_RESOLVER_ABI, [
+    "setAddress",
+    "setContentHash",
+    "setText",
+    "setReverse",
+  ]),
+  [lower(CONTRACTS.DNS_BASE_REGISTRAR)]: selectorsFromAbi(DNS_BASE_REGISTRAR_ABI, [
+    "approve",
+    "transferFrom",
+    "reclaim",
+    "burn",
+  ]),
+  [lower(CONTRACTS.DNS_REGISTRY)]: selectorsFromAbi(DNS_REGISTRY_ABI, [
+    "setOwner",
+    "setResolver",
+    "setTTL",
+    "setSubnodeOwner",
+  ]),
+};
+
+const ROUTER_SWAP_SELECTORS = selectorsFromAbi(ROUTER_ABI, [
+  "swapExactTokensForTokens",
+  "swapTokensForExactTokens",
+  "swapExactETHForTokens",
+  "swapTokensForExactETH",
+  "swapExactTokensForETH",
+  "swapETHForExactTokens",
+  "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+  "swapExactETHForTokensSupportingFeeOnTransferTokens",
+  "swapExactTokensForETHSupportingFeeOnTransferTokens",
+]);
+
+const ROUTER_ADD_LIQUIDITY_SELECTORS = selectorsFromAbi(ROUTER_ABI, [
+  "addLiquidity",
+  "addLiquidityETH",
+]);
+
+const TASK_ALLOWED_SELECTORS: Record<AirdropTaskKey, Record<string, Set<string>>> = {
   swap: {
-    contracts: new Set([ROUTER, lower(CONTRACTS.AGGREGATOR)]),
-    matches: ({ to, selector }) => to !== ROUTER || ROUTER_SWAP_SELECTORS.has(selector),
+    [lower(CONTRACTS.ROUTER)]: ROUTER_SWAP_SELECTORS,
+    [lower(CONTRACTS.AGGREGATOR)]: CONTRACT_SELECTORS[lower(CONTRACTS.AGGREGATOR)],
   },
   liquidity: {
-    contracts: new Set([ROUTER]),
-    matches: ({ selector }) => ROUTER_ADD_LIQUIDITY_SELECTORS.has(selector),
+    [lower(CONTRACTS.ROUTER)]: ROUTER_ADD_LIQUIDITY_SELECTORS,
   },
-  farming: { contracts: new Set([lower(CONTRACTS.FARMING)]) },
-  casino: { contracts: new Set([lower(CONTRACTS.CASINO)]) },
+  farming: {
+    [lower(CONTRACTS.FARMING)]: CONTRACT_SELECTORS[lower(CONTRACTS.FARMING)],
+  },
+  casino: {
+    [lower(CONTRACTS.CASINO)]: CONTRACT_SELECTORS[lower(CONTRACTS.CASINO)],
+  },
   domains: {
-    contracts: new Set(
-      [
-        CONTRACTS.DNS_CONTROLLER,
-        CONTRACTS.DNS_RESOLVER,
-        CONTRACTS.DNS_BASE_REGISTRAR,
-        CONTRACTS.DNS_REGISTRY,
-      ].map(lower),
-    ),
+    [lower(CONTRACTS.DNS_CONTROLLER)]: CONTRACT_SELECTORS[lower(CONTRACTS.DNS_CONTROLLER)],
+    [lower(CONTRACTS.DNS_RESOLVER)]: CONTRACT_SELECTORS[lower(CONTRACTS.DNS_RESOLVER)],
+    [lower(CONTRACTS.DNS_BASE_REGISTRAR)]: CONTRACT_SELECTORS[lower(CONTRACTS.DNS_BASE_REGISTRAR)],
+    [lower(CONTRACTS.DNS_REGISTRY)]: CONTRACT_SELECTORS[lower(CONTRACTS.DNS_REGISTRY)],
   },
 };
 
-interface ExplorerTx {
+export interface ExplorerTx {
   hash: string;
   from: string;
   to: string | null;
@@ -73,9 +125,44 @@ export type OnchainProof =
 const PAGE_SIZE = 100;
 const MAX_PAGES = 3;
 const REQUEST_TIMEOUT_MS = 8_000;
+const TX_HASH_PATTERN = /^0x[0-9a-f]{64}$/;
 
-function utcDayStartSeconds(day: string) {
+export function utcDayStartSeconds(day: string) {
   return Math.floor(Date.parse(`${day}T00:00:00Z`) / 1000);
+}
+
+/** Exposes allowed contract+selector pairs (primarily for tests/audits). */
+export function getTaskAllowedSelectors(taskKey: AirdropTaskKey): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(TASK_ALLOWED_SELECTORS[taskKey]).map(([addr, set]) => [addr, [...set]]),
+  );
+}
+
+/** Checks whether a single explorer transaction satisfies an airdrop task. */
+export function matchTaskTransaction(
+  tx: ExplorerTx,
+  walletLower: string,
+  taskKey: AirdropTaskKey,
+  dayStart: number,
+  dayEnd: number,
+  excludeTxHashes?: ReadonlySet<string>,
+): string | null {
+  const timestamp = Number(tx.timeStamp);
+  if (!Number.isFinite(timestamp) || timestamp < dayStart || timestamp >= dayEnd) return null;
+
+  const hash = typeof tx.hash === "string" ? lower(tx.hash) : "";
+  if (!TX_HASH_PATTERN.test(hash)) return null;
+  if (excludeTxHashes?.has(hash)) return null;
+
+  const succeeded = tx.isError === "0" && tx.txreceipt_status !== "0";
+  if (!succeeded || !tx.from || lower(tx.from) !== walletLower) return null;
+
+  const to = tx.to ? lower(tx.to) : "";
+  const allowedSelectors = TASK_ALLOWED_SELECTORS[taskKey][to];
+  if (!allowedSelectors) return null;
+
+  const selector = (tx.input ?? "").slice(0, 10).toLowerCase();
+  return allowedSelectors.has(selector) ? hash : null;
 }
 
 async function fetchTransactions(wallet: string, page: number): Promise<ExplorerTx[]> {
@@ -102,8 +189,8 @@ export async function findTaskTransaction(
   wallet: string,
   taskKey: AirdropTaskKey,
   day: string,
+  excludeTxHashes?: ReadonlySet<string>,
 ): Promise<OnchainProof> {
-  const rule = TASK_RULES[taskKey];
   const walletLower = lower(wallet);
   const dayStart = utcDayStartSeconds(day);
   const dayEnd = dayStart + 86_400;
@@ -116,13 +203,15 @@ export async function findTaskTransaction(
         if (timestamp >= dayEnd) continue;
         if (timestamp < dayStart) return { status: "not-found" };
 
-        const to = tx.to ? lower(tx.to) : "";
-        const succeeded = tx.isError === "0" && tx.txreceipt_status !== "0";
-        if (!succeeded || lower(tx.from) !== walletLower || !rule.contracts.has(to)) continue;
-
-        const selector = (tx.input ?? "").slice(0, 10).toLowerCase();
-        if (rule.matches && !rule.matches({ to, selector })) continue;
-        return { status: "verified", txHash: lower(tx.hash) };
+        const matchedHash = matchTaskTransaction(
+          tx,
+          walletLower,
+          taskKey,
+          dayStart,
+          dayEnd,
+          excludeTxHashes,
+        );
+        if (matchedHash) return { status: "verified", txHash: matchedHash };
       }
       if (txs.length < PAGE_SIZE) break;
     }

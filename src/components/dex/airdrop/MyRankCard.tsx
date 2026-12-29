@@ -1,4 +1,4 @@
-import { TrendingUp } from "lucide-react";
+import { Flame, TrendingUp } from "lucide-react";
 import type { AirdropLeaderboardEntry } from "@/lib/airdrop.functions";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
@@ -10,17 +10,9 @@ interface MyRankCardProps {
   participants: number;
   loading: boolean;
   unavailable: boolean;
-  localTotalPoints: number | null;
 }
 
-export function MyRankCard({
-  wallet,
-  entry,
-  participants,
-  loading,
-  unavailable,
-  localTotalPoints,
-}: MyRankCardProps) {
+export function MyRankCard({ wallet, entry, participants, loading, unavailable }: MyRankCardProps) {
   if (!wallet) {
     return (
       <div className="wolf-glass flex flex-col items-start gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -51,7 +43,6 @@ export function MyRankCard({
     entry?.pointsAhead != null && entry.pointsAhead > 0
       ? Math.min(100, (entry.totalPoints / entry.pointsAhead) * 100)
       : 100;
-  const points = entry?.totalPoints ?? localTotalPoints ?? 0;
 
   return (
     <div className="wolf-glass wolf-gradient-border relative overflow-hidden rounded-3xl p-5 sm:p-6">
@@ -76,9 +67,24 @@ export function MyRankCard({
           </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-3 gap-3 sm:border-l sm:border-wolf-border/30 sm:pl-6">
-          <Stat label="Points" value={points} />
+        <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4 sm:border-l sm:border-wolf-border/30 sm:pl-6">
+          <Stat label="Points" value={entry?.totalPoints ?? "—"} />
           <Stat label="Active days" value={entry?.activeDays ?? "—"} />
+          <Stat
+            label="Streak"
+            value={
+              entry ? (
+                <span className="inline-flex items-center gap-1">
+                  {entry.streakDays > 0 ? (
+                    <Flame aria-hidden="true" className="size-4 text-wolf-gold" />
+                  ) : null}
+                  {entry.streakDays}d
+                </span>
+              ) : (
+                "—"
+              )
+            }
+          />
           <Stat label="Today" value={entry ? `+${entry.todayPoints}` : "—"} />
         </div>
       </div>
@@ -86,11 +92,11 @@ export function MyRankCard({
       <div className="mt-5 border-t border-wolf-border/30 pt-4">
         {unavailable ? (
           <p className="text-xs text-muted-foreground">
-            Live ranking is offline — showing points saved in this browser.
+            Live ranking is offline right now. Try refreshing in a moment.
           </p>
         ) : !ranked ? (
           <p className="text-xs text-muted-foreground">
-            Unranked — claim any task above to join the leaderboard.
+            Unranked — verify any task above to join the leaderboard.
           </p>
         ) : gap === null ? (
           <p className="inline-flex items-center gap-2 text-xs font-semibold text-wolf-gold">
@@ -131,7 +137,7 @@ export function MyRankCard({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>

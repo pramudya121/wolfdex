@@ -1,5 +1,16 @@
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { CalendarDays, Crown, RefreshCw, Trophy, Users, WifiOff } from "lucide-react";
+import {
+  CalendarDays,
+  Crown,
+  Flame,
+  RefreshCw,
+  Search,
+  Trophy,
+  Users,
+  WifiOff,
+  X,
+} from "lucide-react";
 import type { AirdropLeaderboardEntry, AirdropLeaderboardResult } from "@/lib/airdrop.functions";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
 import { MyRankCard } from "./MyRankCard";
@@ -13,7 +24,6 @@ interface AirdropLeaderboardProps {
   loading: boolean;
   refreshing: boolean;
   unavailable: boolean;
-  localTotalPoints: number | null;
   onRefresh: () => void;
 }
 
@@ -41,20 +51,36 @@ const PODIUM = {
   },
 } as const;
 
+function formatUpdatedTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function AirdropLeaderboard({
   wallet,
   board,
   loading,
   refreshing,
   unavailable,
-  localTotalPoints,
   onRefresh,
 }: AirdropLeaderboardProps) {
+  const [query, setQuery] = useState("");
   const me = wallet?.toLowerCase() ?? null;
-  const entries = board?.entries ?? [];
+  const entries = useMemo(() => board?.entries ?? [], [board]);
   const podium = [entries[1], entries[0], entries[2]] as const;
   const podiumRanks = [2, 1, 3] as const;
-  const rest = entries.slice(3);
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const isFiltering = trimmedQuery.length > 0;
+  const visibleRows = useMemo(() => {
+    if (isFiltering) {
+      return entries.filter((entry) => entry.wallet.toLowerCase().includes(trimmedQuery));
+    }
+    return entries.slice(3);
+  }, [entries, isFiltering, trimmedQuery]);
+
+  const updatedLabel = board?.updatedAt ? formatUpdatedTime(board.updatedAt) : "";
 
   return (
     <section aria-labelledby="leaderboard-heading" className="mt-14">
@@ -71,10 +97,10 @@ export function AirdropLeaderboard({
             Who leads <span className="wolf-gradient-text-animated">the pack</span>
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ranked by lifetime airdrop points, then active days.
+            Ranked by lifetime verified points, then active days.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {board ? (
             <span className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
               <span className="relative flex size-2" aria-hidden="true">
@@ -85,7 +111,12 @@ export function AirdropLeaderboard({
               <span className="font-semibold tabular-nums text-foreground">
                 {board.participants}
               </span>
-              hunters
+              {board.participants === 1 ? "hunter" : "hunters"}
+            </span>
+          ) : null}
+          {updatedLabel ? (
+            <span className="hidden text-[11px] text-muted-foreground sm:inline">
+              Updated {updatedLabel}
             </span>
           ) : null}
           <button
@@ -108,7 +139,6 @@ export function AirdropLeaderboard({
         participants={board?.participants ?? 0}
         loading={loading}
         unavailable={unavailable}
-        localTotalPoints={localTotalPoints}
       />
 
       {loading ? (
@@ -124,7 +154,7 @@ export function AirdropLeaderboard({
           </span>
           <p className="mt-4 font-semibold text-foreground">Leaderboard is offline</p>
           <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
-            Rankings could not be loaded right now. Your claims are still saved in this browser.
+            Rankings could not be loaded right now. Please try again shortly.
           </p>
           <button
             type="button"
@@ -151,31 +181,74 @@ export function AirdropLeaderboard({
             ))}
           </ol>
 
-          {rest.length > 0 ? (
+          {entries.length > 0 ? (
             <div className="wolf-card mt-6 overflow-hidden rounded-3xl">
-              <div className="grid grid-cols-[3rem_1fr_auto] items-center gap-3 border-b border-wolf-border/30 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:grid-cols-[3.5rem_1fr_6rem_6rem_6rem] sm:px-6">
-                <span>Rank</span>
-                <span>Hunter</span>
-                <span className="hidden text-right sm:block">Days</span>
-                <span className="hidden text-right sm:block">Today</span>
-                <span className="text-right">Points</span>
-              </div>
-              <ol className="wolf-scroll max-h-[28rem] overflow-y-auto">
-                {rest.map((entry, index) => (
-                  <LeaderboardRow
-                    key={entry.wallet}
-                    entry={entry}
-                    isMe={entry.wallet === me}
-                    index={index}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-wolf-border/30 px-4 py-3 sm:px-6">
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {isFiltering
+                    ? `${visibleRows.length} match${visibleRows.length === 1 ? "" : "es"} in top ${entries.length}`
+                    : `Ranks #4–#${entries.length}`}
+                </p>
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
                   />
-                ))}
-              </ol>
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Filter wallet (0x…)"
+                    aria-label="Filter leaderboard by wallet address"
+                    className="wolf-focus-ring w-full rounded-xl border border-wolf-border/40 bg-wolf-surface/60 py-1.5 pl-8 pr-8 font-mono text-xs text-foreground placeholder:font-sans placeholder:text-muted-foreground"
+                  />
+                  {query ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      aria-label="Clear filter"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      <X aria-hidden="true" className="size-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {visibleRows.length > 0 ? (
+                <>
+                  <div className="grid grid-cols-[3rem_1fr_auto] items-center gap-3 border-b border-wolf-border/30 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground sm:grid-cols-[3.5rem_1fr_5.5rem_5.5rem_5.5rem_5.5rem] sm:px-6">
+                    <span>Rank</span>
+                    <span>Hunter</span>
+                    <span className="hidden text-right sm:block">Streak</span>
+                    <span className="hidden text-right sm:block">Days</span>
+                    <span className="hidden text-right sm:block">Today</span>
+                    <span className="text-right">Points</span>
+                  </div>
+                  <ol className="wolf-scroll max-h-[28rem] overflow-y-auto">
+                    {visibleRows.map((entry, index) => (
+                      <LeaderboardRow
+                        key={entry.wallet}
+                        entry={entry}
+                        isMe={entry.wallet === me}
+                        index={index}
+                      />
+                    ))}
+                  </ol>
+                </>
+              ) : (
+                <p className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-6">
+                  {isFiltering
+                    ? `No wallet matching "${query.trim()}" in the top ${entries.length}.`
+                    : "Claim a spot beyond the podium to appear here."}
+                </p>
+              )}
             </div>
-          ) : entries.length === 0 ? (
+          ) : (
             <p className="mt-6 text-center text-sm text-muted-foreground">
               No one has claimed a task yet — the Alpha spot is yours to take.
             </p>
-          ) : null}
+          )}
         </>
       )}
     </section>
@@ -249,10 +322,18 @@ function PodiumSlot({
         </p>
         <p className="mt-1 text-[11px] text-muted-foreground">points</p>
         {entry ? (
-          <p className="mt-2 hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex">
-            <CalendarDays aria-hidden="true" className="size-3" />
-            {entry.activeDays} active {entry.activeDays === 1 ? "day" : "days"}
-          </p>
+          <div className="mt-2 hidden flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground sm:inline-flex">
+            <span className="inline-flex items-center gap-1">
+              <CalendarDays aria-hidden="true" className="size-3" />
+              {entry.activeDays}d
+            </span>
+            {entry.streakDays >= 2 ? (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-wolf-gold">
+                <Flame aria-hidden="true" className="size-3" />
+                {entry.streakDays}
+              </span>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <div
@@ -278,7 +359,7 @@ function LeaderboardRow({
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.03 }}
       aria-current={isMe ? "true" : undefined}
-      className={`grid grid-cols-[3rem_1fr_auto] items-center gap-3 border-b border-wolf-border/20 px-4 py-3 last:border-b-0 sm:grid-cols-[3.5rem_1fr_6rem_6rem_6rem] sm:px-6 ${
+      className={`grid grid-cols-[3rem_1fr_auto] items-center gap-3 border-b border-wolf-border/20 px-4 py-3 last:border-b-0 sm:grid-cols-[3.5rem_1fr_5.5rem_5.5rem_5.5rem_5.5rem] sm:px-6 ${
         isMe ? "bg-wolf-pink/10" : "transition-colors hover:bg-wolf-surface-hover/60"
       }`}
     >
@@ -295,6 +376,18 @@ function LeaderboardRow({
             You
           </span>
         ) : null}
+      </span>
+      <span className="hidden items-center justify-end gap-1 text-right text-sm tabular-nums text-muted-foreground sm:inline-flex">
+        {entry.streakDays >= 2 ? (
+          <span className="inline-flex items-center gap-0.5 font-semibold text-wolf-gold">
+            <Flame aria-hidden="true" className="size-3.5" />
+            {entry.streakDays}d
+          </span>
+        ) : entry.streakDays === 1 ? (
+          "1d"
+        ) : (
+          "—"
+        )}
       </span>
       <span className="hidden text-right text-sm tabular-nums text-muted-foreground sm:block">
         {entry.activeDays}

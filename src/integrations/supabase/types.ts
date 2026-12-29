@@ -33,6 +33,34 @@ export type Database = {
         }
         Relationships: []
       }
+      airdrop_completions: {
+        Row: {
+          created_at: string
+          day: string
+          points: number
+          task_key: string
+          tx_hash: string
+          wallet: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          day: string
+          points: number
+          task_key: string
+          tx_hash: string
+          wallet: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          points?: number
+          task_key?: string
+          tx_hash?: string
+          wallet?: string
+        }
+        Relationships: []
+      }
       page_visibility: {
         Row: {
           is_hidden: boolean
@@ -419,7 +447,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      airdrop_leaderboard: {
+        Args: {
+          p_limit?: number
+          p_wallet?: string | null
+        }
+        Returns: {
+          active_days: number
+          last_claim_at: string
+          participants: number
+          points_ahead: number | null
+          rank_position: number
+          streak_days: number
+          today_points: number
+          total_points: number
+          wallet: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

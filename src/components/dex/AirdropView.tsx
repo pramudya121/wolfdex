@@ -7,14 +7,25 @@ import {
   Clock,
   Dices,
   Droplets,
+  ExternalLink,
+  Flame,
   Globe,
+  RefreshCw,
   Sprout,
+  WifiOff,
   type LucideIcon,
 } from "lucide-react";
-import { AIRDROP_DAILY_POINTS, AIRDROP_TASKS, type AirdropTaskKey } from "@/lib/airdrop";
+import {
+  AIRDROP_DAILY_POINTS,
+  AIRDROP_TASKS,
+  explorerTxUrl,
+  todayUtcDate,
+  type AirdropTaskKey,
+} from "@/lib/airdrop";
 import { useDexContext } from "@/context/DexContext";
 import { useAirdropTasks } from "@/hooks/useAirdropTasks";
 import { useAirdropLeaderboard } from "@/hooks/useAirdropLeaderboard";
+import { AirdropActivity } from "./airdrop/AirdropActivity";
 import { AirdropLeaderboard } from "./airdrop/AirdropLeaderboard";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "./ui/WolfSkeleton";
@@ -50,15 +61,20 @@ function useUtcMidnightCountdown() {
 
 export default function AirdropView() {
   const { wallet } = useDexContext();
-  const { progress, loading, claiming, completeTask } = useAirdropTasks(
-    wallet.address,
-    wallet.signer ?? null,
-  );
+  const { claiming, completeTask } = useAirdropTasks(wallet.address, wallet.signer ?? null);
   const leaderboard = useAirdropLeaderboard(wallet.address);
   const countdown = useUtcMidnightCountdown();
   const serverMe = leaderboard.board?.me ?? null;
 
-  // Only server-verified claims count; browser-only history is never trusted.
+  // Only server-verified on-chain claims count.
+  const todayClaimsByTask = useMemo(() => {
+    const map = new Map<AirdropTaskKey, string>();
+    for (const claim of leaderboard.board?.myTodayClaims ?? []) {
+      map.set(claim.taskKey, claim.txHash);
+    }
+    return map;
+  }, [leaderboard.board]);
+
   const completedToday = useMemo(
     () => new Set(leaderboard.board?.myCompletedToday ?? []),
     [leaderboard.board],
@@ -69,7 +85,9 @@ export default function AirdropView() {
   );
   const totalPoints = leaderboard.board ? (serverMe?.totalPoints ?? 0) : undefined;
   const activeDays = leaderboard.board ? (serverMe?.activeDays ?? 0) : undefined;
+  const streakDays = leaderboard.board ? (serverMe?.streakDays ?? 0) : undefined;
   const progressPct = Math.min(100, (todayPoints / AIRDROP_DAILY_POINTS) * 100);
+  const tasksLoading = Boolean(wallet.address) && leaderboard.loading;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -83,13 +101,14 @@ export default function AirdropView() {
               Hunt every day. Stack points.
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Five on-chain tasks reset every day at 00:00 UTC. Finish them to earn up to{" "}
-              {AIRDROP_DAILY_POINTS} points per day toward the WOLFDEX airdrop.
+              Five on-chain tasks reset every day at 00:00 UTC. Complete them and verify your
+              transaction to earn up to {AIRDROP_DAILY_POINTS} points per day toward the WOLFDEX
+              airdrop.
             </p>
           </div>
 
-          <div className="grid w-full max-w-sm shrink-0 grid-cols-2 gap-3">
-            <div className="col-span-2 rounded-2xl border border-wolf-border/40 bg-wolf-surface/60 p-4">
+          <div className="grid w-full max-w-sm shrink-0 grid-cols-3 gap-3">
+            <div className="col-span-3 rounded-2xl border border-wolf-border/40 bg-wolf-surface/60 p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
                   Today
@@ -121,18 +140,34 @@ export default function AirdropView() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-4">
-              <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                Total points
+            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-3.5">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                Total
               </div>
-              <div className="mt-1 text-2xl font-black text-foreground">{totalPoints ?? "—"}</div>
+              <div className="mt-1 text-xl font-black tabular-nums text-foreground sm:text-2xl">
+                {totalPoints ?? "—"}
+              </div>
             </div>
 
-            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-4">
-              <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-                Active days
+            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-3.5">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                Days
               </div>
-              <div className="mt-1 text-2xl font-black text-foreground">{activeDays ?? "—"}</div>
+              <div className="mt-1 text-xl font-black tabular-nums text-foreground sm:text-2xl">
+                {activeDays ?? "—"}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 p-3.5">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                Streak
+              </div>
+              <div className="mt-1 inline-flex items-center gap-1 text-xl font-black tabular-nums text-foreground sm:text-2xl">
+                {streakDays && streakDays > 0 ? (
+                  <Flame aria-hidden="true" className="size-4 text-wolf-gold" />
+                ) : null}
+                {streakDays !== undefined ? `${streakDays}d` : "—"}
+              </div>
             </div>
           </div>
         </div>
@@ -145,7 +180,8 @@ export default function AirdropView() {
               Today&apos;s tasks
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Complete the action, then mark it done to add today&apos;s points.
+              Complete the action on-chain, then verify your transaction to claim today&apos;s
+              points.
             </p>
           </div>
           <p className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
@@ -156,6 +192,26 @@ export default function AirdropView() {
             </span>
           </p>
         </div>
+
+        {leaderboard.unavailable && wallet.address ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-wolf-gold/30 bg-wolf-gold/10 px-4 py-3 text-xs text-foreground">
+            <span className="inline-flex items-center gap-2">
+              <WifiOff aria-hidden="true" className="size-4 shrink-0 text-wolf-gold" />
+              Verification service is currently offline. Your past verified claims are safe.
+            </span>
+            <button
+              type="button"
+              onClick={() => void leaderboard.refresh()}
+              className="wolf-focus-ring inline-flex items-center gap-1.5 rounded-lg border border-wolf-gold/40 bg-wolf-surface/60 px-2.5 py-1 font-semibold text-wolf-gold transition-colors hover:bg-wolf-gold/20"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={`size-3 ${leaderboard.refreshing ? "animate-spin" : ""}`}
+              />
+              Retry
+            </button>
+          </div>
+        ) : null}
 
         {!wallet.address ? (
           <div className="wolf-card flex flex-col items-center rounded-2xl p-8 text-center">
@@ -170,7 +226,7 @@ export default function AirdropView() {
               Connect wallet
             </button>
           </div>
-        ) : loading ? (
+        ) : tasksLoading ? (
           <ul className="space-y-3" aria-label="Loading today's tasks">
             {AIRDROP_TASKS.map((task) => (
               <li key={task.key}>
@@ -182,6 +238,7 @@ export default function AirdropView() {
           <ol className="space-y-3">
             {AIRDROP_TASKS.map((task, index) => {
               const done = completedToday.has(task.key);
+              const proofTx = todayClaimsByTask.get(task.key);
               const { icon: Icon, tile } = TASK_STYLES[task.key];
               return (
                 <motion.li
@@ -213,6 +270,17 @@ export default function AirdropView() {
                           >
                             +{task.points} {task.points === 1 ? "pt" : "pts"}
                           </span>
+                          {done && proofTx ? (
+                            <a
+                              href={explorerTxUrl(proofTx)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="wolf-focus-ring inline-flex items-center gap-1 rounded-md text-[11px] font-mono text-muted-foreground transition-colors hover:text-wolf-pink"
+                            >
+                              Proof
+                              <ExternalLink aria-hidden="true" className="size-3" />
+                            </a>
+                          ) : null}
                         </div>
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                           {task.description}
@@ -236,7 +304,7 @@ export default function AirdropView() {
                         <button
                           type="button"
                           onClick={() => void completeTask(task.key)}
-                          disabled={claiming !== null}
+                          disabled={claiming !== null || leaderboard.unavailable}
                           aria-busy={claiming === task.key}
                           className="wolf-btn-gold wolf-focus-ring inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
                         >
@@ -252,11 +320,20 @@ export default function AirdropView() {
         )}
 
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-          Complete each task on-chain first, then claim. We check the block explorer for a
-          successful transaction from your wallet today before awarding points — one transaction
-          proves one task. Tasks reset at 00:00 UTC; claimed points stay in your total.
+          Complete each task on-chain first, then claim. We verify a successful user transaction
+          from your wallet today on the block explorer before awarding points — admin calls are
+          excluded, and one transaction proves one task. Tasks reset at 00:00 UTC; claimed points
+          stay in your total.
         </p>
       </section>
+
+      {wallet.address && leaderboard.board ? (
+        <AirdropActivity
+          today={leaderboard.board.today ?? todayUtcDate()}
+          recentDays={leaderboard.board.myRecentDays}
+          recentClaims={leaderboard.board.myRecentClaims}
+        />
+      ) : null}
 
       <AirdropLeaderboard
         wallet={wallet.address ?? null}
@@ -264,7 +341,6 @@ export default function AirdropView() {
         loading={leaderboard.loading}
         refreshing={leaderboard.refreshing}
         unavailable={leaderboard.unavailable}
-        localTotalPoints={null}
         onRefresh={leaderboard.refresh}
       />
     </div>
