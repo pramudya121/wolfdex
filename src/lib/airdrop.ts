@@ -1,7 +1,9 @@
 /**
- * Shared airdrop config and progress math. Kept free of server-only imports so
- * the page can run entirely in the browser for now.
+ * Shared airdrop config, streak helpers, and explorer link utilities.
+ * Kept free of server-only imports so both client and server can share it.
  */
+
+import { CHAIN_CONFIG } from "@/config/contracts";
 
 export const AIRDROP_TASK_KEYS = ["swap", "liquidity", "farming", "casino", "domains"] as const;
 
@@ -78,9 +80,30 @@ export function airdropPointsFor(taskKey: AirdropTaskKey): number {
   return AIRDROP_TASKS.find((task) => task.key === taskKey)?.points ?? 0;
 }
 
+export function isAirdropTaskKey(value: string): value is AirdropTaskKey {
+  return (AIRDROP_TASK_KEYS as readonly string[]).includes(value);
+}
+
 /** UTC day key (YYYY-MM-DD) that daily tasks reset on. */
-export function todayUtcDate(): string {
-  return new Date().toISOString().slice(0, 10);
+export function todayUtcDate(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+/** Returns the last `count` UTC day keys ending at `endDate` (oldest first). */
+export function buildRecentUtcDays(count: number, endDate = todayUtcDate()): string[] {
+  const safeCount = Math.max(0, Math.min(366, Math.floor(count)));
+  const endMs = Date.parse(`${endDate}T00:00:00Z`);
+  if (!Number.isFinite(endMs) || safeCount === 0) return [];
+  const days: string[] = [];
+  for (let offset = safeCount - 1; offset >= 0; offset -= 1) {
+    days.push(new Date(endMs - offset * 86_400_000).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/** Formats a block-explorer transaction URL for a verified proof hash. */
+export function explorerTxUrl(txHash: string): string {
+  return `${CHAIN_CONFIG.blockExplorer}/tx/${encodeURIComponent(txHash)}`;
 }
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
