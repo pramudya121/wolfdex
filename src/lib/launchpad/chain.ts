@@ -542,6 +542,7 @@ export interface CurveTrade {
   logIndex: number;
   account: string;
   ethWei: BigNumber;
+  ethRefundedWei?: BigNumber;
   tokenAmount: BigNumber;
   priceWei: BigNumber;
   blockNumber: number;
@@ -695,14 +696,14 @@ async function parseTradeLogs(
     const parsed = curveEvents.parseLog(log);
     const isBuy = parsed.name === "Bought";
     const args = parsed.args;
+    const refunded = isBuy ? (args.ethRefunded as BigNumber) : undefined;
     return {
       side: isBuy ? "buy" : "sell",
       txHash: log.transactionHash,
       logIndex: log.logIndex,
       account: (isBuy ? args.buyer : args.seller) as string,
-      ethWei: isBuy
-        ? (args.ethIn as BigNumber).sub(args.ethRefunded as BigNumber)
-        : (args.ethOut as BigNumber),
+      ethWei: isBuy ? (args.ethIn as BigNumber).sub(refunded!) : (args.ethOut as BigNumber),
+      ethRefundedWei: refunded,
       tokenAmount: (isBuy ? args.tokensOut : args.tokensIn) as BigNumber,
       priceWei: args.price as BigNumber,
       blockNumber: log.blockNumber,
@@ -880,6 +881,87 @@ export async function fetchCurveUserState(curve: string, user: string) {
   };
 }
 
+export interface CurveQuote {
+  /** Expected output: tokens for a buy (capped at realTokenReserves), net native wei for a sell. */
+  amountOut: BigNumber;
+  /** True when a buy exceeds the curve's remaining token inventory and triggers an automatic refund. */
+  isPartialFill: boolean;
+  /** Estimated gross native wei spent when a buy is partially filled; null otherwise. */
+  estimatedEthSpent: BigNumber | null;
+  /** Estimated native wei refunded on a partial fill; null otherwise. */
+  estimatedRefund: BigNumber | null;
+  /** Curve's remaining real token reserves for buys; null for sells. */
+  remainingTokens: BigNumber | null;
+}
+
+function divCeil(numerator: BigNumber, denominator: BigNumber): BigNumber {
+  return numerator.add(denominator.sub(1)).div(denominator);
+}
+
+/**
+ * Estimates output and partial-fill refund using the curve's own getAmountOut
+ * after protocol and creator fee bps. When a buy exceeds realTokenReserves,
+ * it caps output and computes the exact gross input needed via constant-product inversion.
+ */
+export async function quoteCurveDetails(
+  curve: string,
+  side: TradeSide,
+  amount: BigNumber,
+  feeBps: number,
+): Promise<CurveQuote> {
+  const c = curveAt(curve);
+  const [vToken, vEth, realTokenReserves] = await c.getReserves();
+  if (side === "buy") {
+    const remainingTokens = realTokenReserves as BigNumber;
+    if (remainingTokens.isZero()) {
+      return {
+        amountOut: ethers.constants.Zero,
+        isPartialFill: false,
+        estimatedEthSpent: ethers.constants.Zero,
+        estimatedRefund: amount,
+        remainingTokens,
+      };
+    }
+    const quotedTokens: BigNumber = await c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
+    if (quotedTokens.gt(remainingTokens)) {
+      const vTokenBn = vToken as BigNumber;
+      const vEthBn = vEth as BigNumber;
+      let estimatedEthSpent: BigNumber | null = null;
+      let estimatedRefund: BigNumber | null = null;
+      const denom = vTokenBn.sub(remainingTokens);
+      const keepBps = BPS - feeBps;
+      if (denom.gt(0) && keepBps > 0) {
+        const netNeeded = divCeil(remainingTokens.mul(vEthBn), denom);
+        const grossNeeded = divCeil(netNeeded.mul(BPS), ethers.BigNumber.from(keepBps));
+        estimatedEthSpent = grossNeeded.gt(amount) ? amount : grossNeeded;
+        estimatedRefund = amount.sub(estimatedEthSpent);
+      }
+      return {
+        amountOut: remainingTokens,
+        isPartialFill: true,
+        estimatedEthSpent,
+        estimatedRefund,
+        remainingTokens,
+      };
+    }
+    return {
+      amountOut: quotedTokens,
+      isPartialFill: false,
+      estimatedEthSpent: null,
+      estimatedRefund: null,
+      remainingTokens,
+    };
+  }
+  const grossEth = await c.getAmountOut(amount, vToken, vEth);
+  return {
+    amountOut: discountBps(grossEth, feeBps),
+    isPartialFill: false,
+    estimatedEthSpent: null,
+    estimatedRefund: null,
+    remainingTokens: null,
+  };
+}
+
 /** Estimates output with the curve's own getAmountOut, after the protocol and creator fee bps. */
 export async function quoteCurve(
   curve: string,
@@ -887,14 +969,8 @@ export async function quoteCurve(
   amount: BigNumber,
   feeBps: number,
 ): Promise<BigNumber> {
-  const c = curveAt(curve);
-  const [vToken, vEth, realTokenReserves] = await c.getReserves();
-  if (side === "buy") {
-    const quotedTokens: BigNumber = await c.getAmountOut(discountBps(amount, feeBps), vEth, vToken);
-    return quotedTokens.gt(realTokenReserves) ? realTokenReserves : quotedTokens;
-  }
-  const grossEth = await c.getAmountOut(amount, vToken, vEth);
-  return discountBps(grossEth, feeBps);
+  const quote = await quoteCurveDetails(curve, side, amount, feeBps);
+  return quote.amountOut;
 }
 
 export async function fetchAntiBotCheck(user: string, ethWei: BigNumber): Promise<boolean | null> {

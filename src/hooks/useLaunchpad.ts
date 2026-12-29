@@ -17,7 +17,7 @@ import {
   fetchTokenBalance,
   fetchTokenMeta,
   ownerOf,
-  quoteCurve,
+  quoteCurveDetails,
   type TradeSide,
   type LaunchTokenSummary,
 } from "@/lib/launchpad/chain";
@@ -168,7 +168,7 @@ export const useCurveQuote = (
       ? ["launchpad:quote", curve, side, amount.toString(), feeBps]
       : null,
     ([, c, s, a, fee]: [string, string, TradeSide, string, number]) =>
-      quoteCurve(c, s, BigNumber.from(a), fee),
+      quoteCurveDetails(c, s, BigNumber.from(a), fee),
     { refreshInterval: LIVE_REFRESH_MS },
   );
 

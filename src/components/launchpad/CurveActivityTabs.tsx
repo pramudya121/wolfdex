@@ -225,23 +225,34 @@ function TransactionsTable({
             <tbody>
               {rows.map((trade) => {
                 const isCreator = trade.account.toLowerCase() === detail.creator.toLowerCase();
+                const isPartialFill = trade.side === "buy" && Boolean(trade.ethRefundedWei?.gt(0));
                 return (
                   <tr
                     key={`${trade.txHash.toLowerCase()}:${trade.logIndex}`}
                     className="border-b border-wolf-border/20"
                   >
-                    <td className="py-2 pr-3">
+                    <td className="py-2 pr-3 whitespace-nowrap">
                       <span
                         className={`font-semibold ${trade.side === "buy" ? "text-emerald-400" : "text-rose-400"}`}
                       >
                         {trade.side === "buy" ? "BUY" : "SELL"}
                       </span>
+                      {isPartialFill && (
+                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                          PARTIAL
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 pr-3 font-mono whitespace-nowrap">
                       {fmtTokens(trade.tokenAmount, detail.decimals, 2)} {symbol}
                     </td>
                     <td className="py-2 pr-3 font-mono whitespace-nowrap">
-                      {fmtEth(trade.ethWei, 4)}
+                      <div>{fmtEth(trade.ethWei, 4)}</div>
+                      {isPartialFill && trade.ethRefundedWei && (
+                        <div className="text-[10px] text-amber-300/90">
+                          Refunded {fmtEth(trade.ethRefundedWei, 4)}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2 pr-3 font-mono whitespace-nowrap">
                       {fmtUsd(weiToUsd(trade.ethWei, usdPerNative))}

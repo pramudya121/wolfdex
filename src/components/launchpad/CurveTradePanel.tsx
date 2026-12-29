@@ -89,7 +89,8 @@ export default function CurveTradePanel({
   const { data: userState, mutate: mutateUserState } = useCurveUserState(detail.curve, account);
   const { data: antiBotAllowed } = useAntiBotCheck(account, side === "buy" ? amount : null);
 
-  const quoteValue = amount && quote ? quote : null;
+  const quoteDetails = amount && quote ? quote : null;
+  const quoteValue = quoteDetails?.amountOut ?? null;
   const slippageBps = Math.round(slippagePercent * 100);
   const minOut = quoteValue ? discountBps(quoteValue, slippageBps) : null;
   const needsApproval = side === "sell" && !!amount && !!allowance && allowance.lt(amount);
@@ -112,7 +113,8 @@ export default function CurveTradePanel({
     if (!(vEth > 0 && vTok > 0)) return null;
     const spot = vEth / vTok;
     if (side === "buy") {
-      const dx = Number(ethers.utils.formatEther(amount)) * (1 - feeBps / 10_000);
+      const effectivePay = quoteDetails?.estimatedEthSpent ?? amount;
+      const dx = Number(ethers.utils.formatEther(effectivePay)) * (1 - feeBps / 10_000);
       const dy = Number(ethers.utils.formatUnits(quoteValue, detail.decimals));
       if (!(dy < vTok)) return null;
       const after = (vEth + dx) / (vTok - dy);
@@ -126,6 +128,7 @@ export default function CurveTradePanel({
     return ((after - spot) / spot) * 100;
   }, [
     amount,
+    quoteDetails?.estimatedEthSpent,
     quoteValue,
     detail.virtualEthReserves,
     detail.virtualTokenReserves,
@@ -159,6 +162,8 @@ export default function CurveTradePanel({
     if (side === "sell" && (!balance || !allowance))
       return "Token balance or allowance is unavailable. Please wait or retry.";
     if (side === "buy") {
+      if (detail.realTokenReserves?.isZero() || quoteDetails?.remainingTokens?.isZero())
+        return "No tokens remain on the bonding curve. This token is ready to graduate.";
       if (detail.minBuyEth && amount.lt(detail.minBuyEth))
         return `Minimum buy is ${fmtEth(detail.minBuyEth)}.`;
       if (
@@ -236,6 +241,7 @@ export default function CurveTradePanel({
               logIndex: bought.log.logIndex,
               account: String(bought.parsed.args.buyer),
               ethWei: ethSpent,
+              ethRefundedWei: refunded,
               tokenAmount: bought.parsed.args.tokensOut as BigNumber,
               priceWei: bought.parsed.args.price as BigNumber,
               blockNumber: receipt.blockNumber,
@@ -310,6 +316,7 @@ export default function CurveTradePanel({
               onClick={() => {
                 setSide(option);
                 setInitialBuyPending(false);
+                setLastRefund(null);
                 setInput("");
               }}
               className={`py-1.5 rounded-lg text-sm font-semibold transition-colors ${
@@ -417,7 +424,19 @@ export default function CurveTradePanel({
           </div>
         </dl>
 
-        {side === "buy" && (
+        {side === "buy" && quoteDetails?.isPartialFill && (
+          <div className="mt-2">
+            <Notice tone="warn">
+              Partial fill: only {fmtTokens(quoteDetails.amountOut, detail.decimals, 4)} {symbol}{" "}
+              remain on this curve.
+              {quoteDetails.estimatedEthSpent && quoteDetails.estimatedRefund
+                ? ` Est. spent: ${fmtEth(quoteDetails.estimatedEthSpent, 6)} · Est. refund: ${fmtEth(quoteDetails.estimatedRefund, 6)}.`
+                : ""}{" "}
+              Excess {CHAIN_CONFIG.symbol} is refunded automatically on-chain.
+            </Notice>
+          </div>
+        )}
+        {side === "buy" && !quoteDetails?.isPartialFill && (
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
             If your buy reaches the end of the curve, it fills with the remaining tokens and the
             contract refunds any excess {CHAIN_CONFIG.symbol} automatically.
@@ -426,8 +445,7 @@ export default function CurveTradePanel({
         {lastRefund && lastRefund.gt(0) && (
           <div className="mt-2">
             <Notice tone="success">
-              Partial fill completed. {fmtEth(lastRefund)} {CHAIN_CONFIG.symbol} was refunded to
-              your wallet.
+              Partial fill completed. {fmtEth(lastRefund, 6)} was refunded to your wallet.
             </Notice>
           </div>
         )}
