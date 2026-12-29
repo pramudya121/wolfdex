@@ -1,4 +1,6 @@
-import { Flame, TrendingUp } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, ExternalLink, Flame, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
 import type { AirdropLeaderboardEntry } from "@/lib/airdrop.functions";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
@@ -13,6 +15,8 @@ interface MyRankCardProps {
 }
 
 export function MyRankCard({ wallet, entry, participants, loading, unavailable }: MyRankCardProps) {
+  const [copied, setCopied] = useState(false);
+
   if (!wallet) {
     return (
       <div className="wolf-glass flex flex-col items-start gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -43,6 +47,23 @@ export function MyRankCard({ wallet, entry, participants, loading, unavailable }
     entry?.pointsAhead != null && entry.pointsAhead > 0
       ? Math.min(100, (entry.totalPoints / entry.pointsAhead) * 100)
       : 100;
+
+  const shareText = entry
+    ? `I'm ranked #${entry.rank} on the @WolfDex Airdrop Leaderboard with ${entry.totalPoints} verified points, ${entry.activeDays} active ${entry.activeDays === 1 ? "day" : "days"}, and a ${entry.streakDays}d streak.`
+    : "";
+  const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`;
+
+  const handleCopyRank = async () => {
+    if (!shareText) return;
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+      toast.success("Rank summary copied");
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy rank summary");
+    }
+  };
 
   return (
     <div className="wolf-glass wolf-gradient-border relative overflow-hidden rounded-3xl p-5 sm:p-6">
@@ -89,49 +110,77 @@ export function MyRankCard({ wallet, entry, participants, loading, unavailable }
         </div>
       </div>
 
-      <div className="mt-5 border-t border-wolf-border/30 pt-4">
-        {unavailable ? (
-          <p className="text-xs text-muted-foreground">
-            Live ranking is offline right now. Try refreshing in a moment.
-          </p>
-        ) : !ranked ? (
-          <p className="text-xs text-muted-foreground">
-            Unranked — verify any task above to join the leaderboard.
-          </p>
-        ) : gap === null ? (
-          <p className="inline-flex items-center gap-2 text-xs font-semibold text-wolf-gold">
-            <TrendingUp aria-hidden="true" className="size-3.5" />
-            You are the Alpha. Keep hunting daily to hold the crown.
-          </p>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                <TrendingUp aria-hidden="true" className="size-3.5 text-wolf-pink" />
-                <span>
-                  <span className="font-bold text-foreground">{gap}</span>{" "}
-                  {gap === 1 ? "point" : "points"} to overtake #{entry.rank - 1}
+      <div className="mt-5 flex flex-col gap-3 border-t border-wolf-border/30 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          {unavailable ? (
+            <p className="text-xs text-muted-foreground">
+              Live ranking is offline right now. Try refreshing in a moment.
+            </p>
+          ) : !ranked ? (
+            <p className="text-xs text-muted-foreground">
+              Unranked — verify any task above to join the leaderboard.
+            </p>
+          ) : gap === null ? (
+            <p className="inline-flex items-center gap-2 text-xs font-semibold text-wolf-gold">
+              <TrendingUp aria-hidden="true" className="size-3.5" />
+              You are the Alpha. Keep hunting daily to hold the crown.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <TrendingUp aria-hidden="true" className="size-3.5 text-wolf-pink" />
+                  <span>
+                    <span className="font-bold text-foreground">{gap}</span>{" "}
+                    {gap === 1 ? "point" : "points"} to overtake #{entry.rank - 1}
+                  </span>
                 </span>
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {entry.totalPoints} / {entry.pointsAhead}
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Progress toward the next rank"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(gapProgress)}
-              className="mt-2 h-1.5 overflow-hidden rounded-full bg-wolf-border/40"
-            >
+                <span className="tabular-nums text-muted-foreground">
+                  {entry.totalPoints} / {entry.pointsAhead}
+                </span>
+              </div>
               <div
-                className="h-full rounded-full bg-gradient-to-r from-wolf-pink to-wolf-gold transition-[width] duration-700"
-                style={{ width: `${gapProgress}%` }}
-              />
-            </div>
-          </>
-        )}
+                role="progressbar"
+                aria-label="Progress toward the next rank"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(gapProgress)}
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-wolf-border/40"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-wolf-pink to-wolf-gold transition-[width] duration-700"
+                  style={{ width: `${gapProgress}%` }}
+                />
+              </div>
+            </>
+          )}
+        </div>
+
+        {ranked ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleCopyRank()}
+              className="wolf-focus-ring inline-flex items-center gap-1.5 rounded-xl border border-wolf-border/40 bg-wolf-surface/60 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-wolf-pink/50 hover:text-wolf-pink"
+            >
+              {copied ? (
+                <Check aria-hidden="true" className="size-3.5 text-wolf-green" />
+              ) : (
+                <Copy aria-hidden="true" className="size-3.5" />
+              )}
+              {copied ? "Copied" : "Copy rank"}
+            </button>
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="wolf-focus-ring inline-flex items-center gap-1.5 rounded-xl border border-wolf-border/40 bg-wolf-surface/60 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-wolf-cyan/50 hover:text-wolf-cyan"
+            >
+              Share
+              <ExternalLink aria-hidden="true" className="size-3" />
+            </a>
+          </div>
+        ) : null}
       </div>
     </div>
   );

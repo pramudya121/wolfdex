@@ -464,6 +464,15 @@ export type Database = {
           wallet: string
         }[]
       }
+      airdrop_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          claims_today: number
+          participants: number
+          total_claims: number
+          total_points: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

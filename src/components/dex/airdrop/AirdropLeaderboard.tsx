@@ -141,6 +141,15 @@ export function AirdropLeaderboard({
         unavailable={unavailable}
       />
 
+      {board?.stats ? (
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <GlobalStat label="Hunters" value={board.stats.participants.toLocaleString()} />
+          <GlobalStat label="Claims today" value={board.stats.claimsToday.toLocaleString()} />
+          <GlobalStat label="Total claims" value={board.stats.totalClaims.toLocaleString()} />
+          <GlobalStat label="Total points" value={board.stats.totalPoints.toLocaleString()} />
+        </div>
+      ) : null}
+
       {loading ? (
         <div className="mt-6 grid grid-cols-3 items-end gap-3">
           <WolfSkeleton className="h-52 rounded-3xl" />
@@ -243,6 +252,13 @@ export function AirdropLeaderboard({
                     : "Claim a spot beyond the podium to appear here."}
                 </p>
               )}
+              {board?.me && board.me.rank > entries.length ? (
+                <p className="border-t border-wolf-border/30 bg-wolf-surface/40 px-4 py-2.5 text-center text-xs text-muted-foreground sm:px-6">
+                  Your wallet is ranked{" "}
+                  <span className="font-bold text-foreground">#{board.me.rank}</span> — shown in
+                  Your Rank above.
+                </p>
+              ) : null}
             </div>
           ) : (
             <p className="mt-6 text-center text-sm text-muted-foreground">
@@ -399,5 +415,14 @@ function LeaderboardRow({
         {entry.totalPoints}
       </span>
     </motion.li>
+  );
+}
+
+function GlobalStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-wolf-border/40 bg-wolf-surface/50 px-4 py-3">
+      <p className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
+      <p className="mt-1 text-lg font-black tabular-nums text-foreground sm:text-xl">{value}</p>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   Flame,
   Globe,
   RefreshCw,
+  ScanSearch,
   Sprout,
   WifiOff,
   type LucideIcon,
@@ -25,8 +26,10 @@ import {
 import { useDexContext } from "@/context/DexContext";
 import { useAirdropTasks } from "@/hooks/useAirdropTasks";
 import { useAirdropLeaderboard } from "@/hooks/useAirdropLeaderboard";
+import { useAirdropEligibility } from "@/hooks/useAirdropEligibility";
 import { AirdropActivity } from "./airdrop/AirdropActivity";
 import { AirdropLeaderboard } from "./airdrop/AirdropLeaderboard";
+import { AirdropRules } from "./airdrop/AirdropRules";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "./ui/WolfSkeleton";
 
@@ -63,6 +66,10 @@ export default function AirdropView() {
   const { wallet } = useDexContext();
   const { claiming, completeTask } = useAirdropTasks(wallet.address, wallet.signer ?? null);
   const leaderboard = useAirdropLeaderboard(wallet.address);
+  const eligibility = useAirdropEligibility(
+    wallet.address,
+    Boolean(wallet.address && leaderboard.board && !leaderboard.unavailable),
+  );
   const countdown = useUtcMidnightCountdown();
   const serverMe = leaderboard.board?.me ?? null;
 
@@ -79,6 +86,9 @@ export default function AirdropView() {
     () => new Set(leaderboard.board?.myCompletedToday ?? []),
     [leaderboard.board],
   );
+  const readyCount = AIRDROP_TASKS.filter(
+    (task) => !completedToday.has(task.key) && Boolean(eligibility.ready[task.key]),
+  ).length;
   const todayPoints = AIRDROP_TASKS.filter((task) => completedToday.has(task.key)).reduce(
     (sum, task) => sum + task.points,
     0,
@@ -176,21 +186,44 @@ export default function AirdropView() {
       <section aria-labelledby="daily-tasks-heading" className="mt-10">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="daily-tasks-heading" className="text-lg font-bold sm:text-xl">
-              Today&apos;s tasks
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 id="daily-tasks-heading" className="text-lg font-bold sm:text-xl">
+                Today&apos;s tasks
+              </h2>
+              {readyCount > 0 ? (
+                <span className="rounded-full border border-wolf-cyan/40 bg-wolf-cyan/10 px-2.5 py-0.5 text-[11px] font-bold text-wolf-cyan">
+                  {readyCount} ready to claim
+                </span>
+              ) : null}
+            </div>
             <p className="mt-1 text-sm text-muted-foreground">
               Complete the action on-chain, then verify your transaction to claim today&apos;s
               points.
             </p>
           </div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
-            <Clock aria-hidden="true" className="size-3.5" />
-            <span>Resets in</span>
-            <span className="font-mono font-semibold tabular-nums text-foreground">
-              {countdown ?? "--:--:--"}
-            </span>
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {wallet.address && !leaderboard.unavailable ? (
+              <button
+                type="button"
+                onClick={() => void eligibility.scan()}
+                disabled={eligibility.scanning}
+                className="wolf-focus-ring inline-flex items-center gap-1.5 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-wolf-cyan/50 hover:text-wolf-cyan disabled:opacity-60"
+              >
+                <ScanSearch
+                  aria-hidden="true"
+                  className={`size-3.5 ${eligibility.scanning ? "animate-pulse" : ""}`}
+                />
+                {eligibility.scanning ? "Scanning…" : "Scan on-chain"}
+              </button>
+            ) : null}
+            <p className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
+              <Clock aria-hidden="true" className="size-3.5" />
+              <span>Resets in</span>
+              <span className="font-mono font-semibold tabular-nums text-foreground">
+                {countdown ?? "--:--:--"}
+              </span>
+            </p>
+          </div>
         </div>
 
         {leaderboard.unavailable && wallet.address ? (
@@ -239,6 +272,7 @@ export default function AirdropView() {
             {AIRDROP_TASKS.map((task, index) => {
               const done = completedToday.has(task.key);
               const proofTx = todayClaimsByTask.get(task.key);
+              const readyTx = !done ? eligibility.ready[task.key] : undefined;
               const { icon: Icon, tile } = TASK_STYLES[task.key];
               return (
                 <motion.li
@@ -249,7 +283,7 @@ export default function AirdropView() {
                 >
                   <div
                     className={`wolf-pool-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5 ${
-                      done ? "border-wolf-green/40" : ""
+                      done ? "border-wolf-green/40" : readyTx ? "border-wolf-cyan/40" : ""
                     }`}
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
@@ -278,6 +312,16 @@ export default function AirdropView() {
                               className="wolf-focus-ring inline-flex items-center gap-1 rounded-md text-[11px] font-mono text-muted-foreground transition-colors hover:text-wolf-pink"
                             >
                               Proof
+                              <ExternalLink aria-hidden="true" className="size-3" />
+                            </a>
+                          ) : readyTx ? (
+                            <a
+                              href={explorerTxUrl(readyTx)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="wolf-focus-ring inline-flex items-center gap-1 rounded-md border border-wolf-cyan/40 bg-wolf-cyan/10 px-2 py-0.5 text-[11px] font-bold text-wolf-cyan transition-colors hover:bg-wolf-cyan/20"
+                            >
+                              Ready
                               <ExternalLink aria-hidden="true" className="size-3" />
                             </a>
                           ) : null}
@@ -343,6 +387,8 @@ export default function AirdropView() {
         unavailable={leaderboard.unavailable}
         onRefresh={leaderboard.refresh}
       />
+
+      <AirdropRules />
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { isSameOriginRequest } from "@/lib/launchpad/community";
 import { verifyWalletAuthorization } from "@/lib/walletAuthorization";
 
 /**
- * Shared airdrop leaderboard and verified daily claim API.
+ * Shared airdrop leaderboard, eligibility scanner, and verified daily claim API.
  * Reads are public (wallet addresses and transactions are already public
  * on-chain); claims require a same-origin signed wallet authorization plus a
  * successful on-chain transaction for that task today, and are capped by the
@@ -35,6 +35,13 @@ export interface AirdropLeaderboardEntry {
   lastClaimAt: string;
   /** Total points of the wallet ranked directly above, if any. */
   pointsAhead: number | null;
+}
+
+export interface AirdropStats {
+  participants: number;
+  totalClaims: number;
+  totalPoints: number;
+  claimsToday: number;
 }
 
 export interface AirdropClaimProof {
@@ -62,7 +69,16 @@ export type AirdropLeaderboardResult =
       myRecentClaims: AirdropClaimProof[];
       myRecentDays: AirdropDaySummary[];
       participants: number;
+      stats: AirdropStats;
       updatedAt: string;
+    }
+  | { status: "unavailable" };
+
+export type AirdropEligibilityResult =
+  | {
+      status: "ok";
+      ready: Partial<Record<AirdropTaskKey, string>>;
+      checkedAt: string;
     }
   | { status: "unavailable" };
 
@@ -81,6 +97,13 @@ interface LeaderboardRow {
   last_claim_at: string;
   points_ahead: number | string | null;
   participants: number | string;
+}
+
+interface StatsRow {
+  participants: number | string;
+  total_claims: number | string;
+  total_points: number | string;
+  claims_today: number | string;
 }
 
 const walletSchema = z
@@ -138,10 +161,11 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
       const recentDays = buildRecentUtcDays(RECENT_HISTORY_DAYS, today);
       const earliestDay = recentDays[0] ?? today;
 
-      const [board, recent] = await Promise.all([
+      const [board, statsRes, recent] = await Promise.all([
         supabaseAdmin
           .rpc("airdrop_leaderboard", { p_limit: LEADERBOARD_LIMIT, p_wallet: data.wallet })
           .abortSignal(signal),
+        supabaseAdmin.rpc("airdrop_stats").abortSignal(signal),
         data.wallet
           ? supabaseAdmin
               .from("airdrop_completions")
@@ -163,10 +187,18 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
             }),
       ]);
       if (board.error) throw board.error;
+      if (statsRes.error) throw statsRes.error;
       if (recent.error) throw recent.error;
 
       const rows = ((board.data ?? []) as LeaderboardRow[]).map(toEntry);
       const participants = Number((board.data as LeaderboardRow[] | null)?.[0]?.participants ?? 0);
+      const statsRow = (statsRes.data as StatsRow[] | null)?.[0];
+      const stats: AirdropStats = {
+        participants: Number(statsRow?.participants ?? participants),
+        totalClaims: Number(statsRow?.total_claims ?? 0),
+        totalPoints: Number(statsRow?.total_points ?? 0),
+        claimsToday: Number(statsRow?.claims_today ?? 0),
+      };
       const me = data.wallet ? (rows.find((row) => row.wallet === data.wallet) ?? null) : null;
 
       const allRecentClaims: AirdropClaimProof[] = [];
@@ -208,11 +240,60 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
         myRecentClaims: allRecentClaims.slice(0, RECENT_CLAIMS_LIMIT),
         myRecentDays,
         participants,
+        stats,
         updatedAt: new Date().toISOString(),
       };
     } catch (error) {
       console.error(
         "[airdrop] leaderboard unavailable:",
+        error instanceof Error ? error.message : error,
+      );
+      return { status: "unavailable" };
+    }
+  });
+
+/**
+ * Read-only single-pass scanner that detects which unclaimed tasks already have
+ * an unused eligible on-chain transaction today. Claiming still requires a
+ * wallet signature and fresh server-side verification.
+ */
+export const getAirdropEligibility = createServerFn({ method: "GET" })
+  .inputValidator((input: { wallet: string }) => ({
+    wallet: walletSchema.parse(input.wallet),
+  }))
+  .handler(async ({ data }): Promise<AirdropEligibilityResult> => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const day = todayUtcDate();
+      const todayClaims = await supabaseAdmin
+        .from("airdrop_completions")
+        .select("task_key, tx_hash")
+        .eq("wallet", data.wallet)
+        .eq("day", day)
+        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+      if (todayClaims.error) throw todayClaims.error;
+
+      const claimedKeys = new Set((todayClaims.data ?? []).map((row) => row.task_key));
+      const unclaimedKeys = AIRDROP_TASK_KEYS.filter((key) => !claimedKeys.has(key));
+      if (unclaimedKeys.length === 0) {
+        return { status: "ok", ready: {}, checkedAt: new Date().toISOString() };
+      }
+
+      const usedTxHashes = new Set(
+        (todayClaims.data ?? []).map((row) => row.tx_hash.toLowerCase()),
+      );
+      const { findAllTaskTransactions } = await import("@/lib/airdropOnchain");
+      const scan = await findAllTaskTransactions(data.wallet, unclaimedKeys, day, usedTxHashes);
+      if (scan.status === "unavailable") return { status: "unavailable" };
+
+      return {
+        status: "ok",
+        ready: scan.matches,
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      console.error(
+        "[airdrop] eligibility check failed:",
         error instanceof Error ? error.message : error,
       );
       return { status: "unavailable" };
