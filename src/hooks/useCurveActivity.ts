@@ -28,6 +28,7 @@ type CachedTradeRow = {
   side: unknown;
   account_address: unknown;
   eth_wei: unknown;
+  eth_refunded_wei?: unknown;
   token_amount: unknown;
   price_wei: unknown;
 };
@@ -66,19 +67,23 @@ function parseTradeRows(rows: CachedTradeRow[]): CurveTrade[] {
         /^\d+$/.test(String(row.price_wei))
       );
     })
-    .map(
-      (row): CurveTrade => ({
+    .map((row): CurveTrade => {
+      const refundedRaw = String(row.eth_refunded_wei ?? "0");
+      return {
         side: row.side as CurveTrade["side"],
         txHash: (row.transaction_hash as string).toLowerCase(),
         logIndex: Number(row.log_index),
         account: row.account_address as string,
         ethWei: ethers.BigNumber.from(String(row.eth_wei)),
+        ethRefundedWei: /^\d+$/.test(refundedRaw)
+          ? ethers.BigNumber.from(refundedRaw)
+          : ethers.constants.Zero,
         tokenAmount: ethers.BigNumber.from(String(row.token_amount)),
         priceWei: ethers.BigNumber.from(String(row.price_wei)),
         blockNumber: Number(row.block_number),
         timestamp: Number(row.block_timestamp),
-      }),
-    )
+      };
+    })
     .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
 }
 
@@ -109,7 +114,7 @@ async function fetchCachedTrades([, curve, token, chainId]: CachedTradesKey): Pr
     const { data, error } = await db
       .from("launchpad_curve_trades")
       .select(
-        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
       )
       .eq("chain_id", chainId)
       .eq("curve_address", curve)

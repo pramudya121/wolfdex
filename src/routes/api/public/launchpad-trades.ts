@@ -32,6 +32,7 @@ type TradeRow = {
   side: "buy" | "sell";
   account_address: string;
   eth_wei: string;
+  eth_refunded_wei: string;
   token_amount: string;
   price_wei: string;
 };
@@ -111,9 +112,8 @@ function parseCurveLogToRow(
     const parsed = curveInterface.parseLog({ topics: log.topics, data: log.data });
     const values = parsed.args;
     if (parsed.name === "Bought") {
-      const ethSpent = (values.ethIn as ethers.BigNumber).sub(
-        values.ethRefunded as ethers.BigNumber,
-      );
+      const refunded = values.ethRefunded as ethers.BigNumber;
+      const ethSpent = (values.ethIn as ethers.BigNumber).sub(refunded);
       const tokenAmount = values.tokensOut as ethers.BigNumber;
       if (ethSpent.lte(0) || tokenAmount.lte(0)) return null;
       return {
@@ -128,6 +128,7 @@ function parseCurveLogToRow(
         side: "buy",
         account_address: String(values.buyer).toLowerCase(),
         eth_wei: ethSpent.toString(),
+        eth_refunded_wei: refunded.toString(),
         token_amount: tokenAmount.toString(),
         price_wei: String(values.price),
       };
@@ -148,6 +149,7 @@ function parseCurveLogToRow(
         side: "sell",
         account_address: String(values.seller).toLowerCase(),
         eth_wei: ethOut.toString(),
+        eth_refunded_wei: "0",
         token_amount: tokenAmount.toString(),
         price_wei: String(values.price),
       };
@@ -167,6 +169,7 @@ function stripPublicTrade(row: TradeRow) {
     side: row.side,
     account_address: row.account_address,
     eth_wei: row.eth_wei,
+    eth_refunded_wei: row.eth_refunded_wei,
     token_amount: row.token_amount,
     price_wei: row.price_wei,
   };
@@ -233,7 +236,7 @@ async function readTrades(request: Request) {
     const { data, error, count } = await db
       .from("launchpad_curve_trades")
       .select(
-        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
         { count: "exact" },
       )
       .eq("chain_id", CHAIN_ID)
@@ -325,7 +328,7 @@ async function syncFromExplorer(token: string, curve: string) {
   const { data: stored, error: readError } = await db
     .from("launchpad_curve_trades")
     .select(
-      "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, token_amount, price_wei",
+      "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
     )
     .eq("chain_id", CHAIN_ID)
     .eq("curve_address", curve.toLowerCase())

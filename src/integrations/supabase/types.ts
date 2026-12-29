@@ -135,6 +135,7 @@ export type Database = {
           chain_id: number
           created_at: string
           curve_address: string
+          eth_refunded_wei: number | string
           eth_wei: number | string
           log_index: number
           price_wei: number | string
@@ -152,6 +153,7 @@ export type Database = {
           chain_id: number
           created_at?: string
           curve_address: string
+          eth_refunded_wei?: number | string
           eth_wei: number | string
           log_index: number
           price_wei: number | string
@@ -168,6 +170,7 @@ export type Database = {
           chain_id?: number
           created_at?: string
           curve_address?: string
+          eth_refunded_wei?: number | string
           eth_wei?: number | string
           log_index?: number
           price_wei?: number | string
