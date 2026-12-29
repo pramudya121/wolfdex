@@ -5,6 +5,7 @@ import type { ethers } from "ethers";
 import { AIRDROP_CLAIM_RESOURCE, claimAirdropTask } from "@/lib/airdrop.functions";
 import { createWalletAuthorization, type WalletAuthorization } from "@/lib/walletAuthorization";
 import { AIRDROP_LEADERBOARD_KEY } from "@/hooks/useAirdropLeaderboard";
+import { AIRDROP_ELIGIBILITY_KEY } from "@/hooks/useAirdropEligibility";
 import { airdropPointsFor, type AirdropTaskKey } from "@/lib/airdrop";
 
 const CLAIM_AUTH_KEY = "wolfdex.airdrop.claim-auth.v1";
@@ -57,7 +58,11 @@ export function useAirdropTasks(
     let timerId = 0;
     const scheduleRollover = () => {
       timerId = window.setTimeout(() => {
-        void mutateSWR((key) => Array.isArray(key) && key[0] === AIRDROP_LEADERBOARD_KEY);
+        void mutateSWR(
+          (key) =>
+            Array.isArray(key) &&
+            (key[0] === AIRDROP_LEADERBOARD_KEY || key[0] === AIRDROP_ELIGIBILITY_KEY),
+        );
         scheduleRollover();
       }, msUntilNextUtcMidnight() + 500);
     };
@@ -112,7 +117,11 @@ export function useAirdropTasks(
         } else {
           toast.error(result.message);
         }
-        await mutateSWR((key) => Array.isArray(key) && key[0] === AIRDROP_LEADERBOARD_KEY);
+        await mutateSWR(
+          (key) =>
+            Array.isArray(key) &&
+            (key[0] === AIRDROP_LEADERBOARD_KEY || key[0] === AIRDROP_ELIGIBILITY_KEY),
+        );
       } finally {
         setClaiming(null);
       }

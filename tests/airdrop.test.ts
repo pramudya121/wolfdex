@@ -18,6 +18,7 @@ import {
 } from "../src/lib/airdrop";
 import { AIRDROP_CLAIM_RESOURCE, airdropClaimInputSchema } from "../src/lib/airdrop.functions";
 import {
+  findEligibleTaskTransactionsFromList,
   matchTaskTransaction,
   utcDayStartSeconds,
   type ExplorerTx,
@@ -276,5 +277,48 @@ describe("airdrop on-chain verification", () => {
     expect(
       matchTaskTransaction(makeTx({}), WALLET, "swap", DAY_START, DAY_END, new Set([TX_HASH])),
     ).toBeNull();
+  });
+
+  it("matches multiple unclaimed tasks in a single pass without reusing hashes", () => {
+    const swapHash = `0x${"1".repeat(64)}`;
+    const swapHash2 = `0x${"2".repeat(64)}`;
+    const liqHash = `0x${"3".repeat(64)}`;
+    const farmHash = `0x${"4".repeat(64)}`;
+    const adminHash = `0x${"5".repeat(64)}`;
+
+    const txs: ExplorerTx[] = [
+      makeTx({ hash: swapHash }),
+      makeTx({ hash: swapHash2 }),
+      makeTx({
+        hash: adminHash,
+        to: CONTRACTS.CASINO,
+        input: selector(CASINO_ABI, "setMinBet"),
+      }),
+      makeTx({
+        hash: liqHash,
+        to: CONTRACTS.ROUTER,
+        input: selector(ROUTER_ABI, "addLiquidityETH"),
+      }),
+      makeTx({
+        hash: farmHash,
+        to: CONTRACTS.FARMING,
+        input: selector(FARMING_ABI, "deposit"),
+      }),
+    ];
+
+    const matches = findEligibleTaskTransactionsFromList(
+      txs,
+      WALLET,
+      ["swap", "liquidity", "farming", "casino"],
+      DAY_START,
+      DAY_END,
+      new Set([swapHash]),
+    );
+
+    expect(matches).toEqual({
+      swap: swapHash2,
+      liquidity: liqHash,
+      farming: farmHash,
+    });
   });
 });

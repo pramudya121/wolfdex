@@ -185,42 +185,110 @@ async function fetchTransactions(wallet: string, page: number): Promise<Explorer
   throw new Error("unexpected explorer response");
 }
 
+export type MultiTaskProof =
+  | { status: "ok"; matches: Partial<Record<AirdropTaskKey, string>> }
+  | { status: "unavailable" };
+
+/**
+ * Matches a list of explorer transactions against multiple tasks in one pass,
+ * guaranteeing that each transaction hash is assigned to at most one task.
+ */
+export function findEligibleTaskTransactionsFromList(
+  txs: readonly ExplorerTx[],
+  walletLower: string,
+  taskKeys: readonly AirdropTaskKey[],
+  dayStart: number,
+  dayEnd: number,
+  excludeTxHashes?: ReadonlySet<string>,
+): Partial<Record<AirdropTaskKey, string>> {
+  const matches: Partial<Record<AirdropTaskKey, string>> = {};
+  const remaining = new Set<AirdropTaskKey>(taskKeys);
+  const used = new Set<string>(excludeTxHashes ?? []);
+
+  for (const tx of txs) {
+    if (remaining.size === 0) break;
+    for (const taskKey of remaining) {
+      const matchedHash = matchTaskTransaction(tx, walletLower, taskKey, dayStart, dayEnd, used);
+      if (matchedHash) {
+        matches[taskKey] = matchedHash;
+        used.add(matchedHash);
+        remaining.delete(taskKey);
+        break;
+      }
+    }
+  }
+
+  return matches;
+}
+
+/**
+ * Scans the wallet's transactions for the UTC day in a single Blockscout pass
+ * to detect every unclaimed task that already has an eligible on-chain proof.
+ */
+export async function findAllTaskTransactions(
+  wallet: string,
+  taskKeys: readonly AirdropTaskKey[],
+  day: string,
+  excludeTxHashes?: ReadonlySet<string>,
+): Promise<MultiTaskProof> {
+  if (taskKeys.length === 0) return { status: "ok", matches: {} };
+
+  const walletLower = lower(wallet);
+  const dayStart = utcDayStartSeconds(day);
+  const dayEnd = dayStart + 86_400;
+  const matches: Partial<Record<AirdropTaskKey, string>> = {};
+  const remaining = new Set<AirdropTaskKey>(taskKeys);
+  const used = new Set<string>(excludeTxHashes ?? []);
+
+  try {
+    for (let page = 1; page <= MAX_PAGES && remaining.size > 0; page += 1) {
+      const txs = await fetchTransactions(walletLower, page);
+      let sawOlderThanDay = false;
+      for (const tx of txs) {
+        const timestamp = Number(tx.timeStamp);
+        if (timestamp >= dayEnd) continue;
+        if (timestamp < dayStart) {
+          sawOlderThanDay = true;
+          break;
+        }
+        for (const taskKey of remaining) {
+          const matchedHash = matchTaskTransaction(
+            tx,
+            walletLower,
+            taskKey,
+            dayStart,
+            dayEnd,
+            used,
+          );
+          if (matchedHash) {
+            matches[taskKey] = matchedHash;
+            used.add(matchedHash);
+            remaining.delete(taskKey);
+            break;
+          }
+        }
+        if (remaining.size === 0) break;
+      }
+      if (sawOlderThanDay || txs.length < PAGE_SIZE) break;
+    }
+    return { status: "ok", matches };
+  } catch (error) {
+    console.error(
+      "[airdrop] eligibility scan failed:",
+      error instanceof Error ? error.message : error,
+    );
+    return { status: "unavailable" };
+  }
+}
+
 export async function findTaskTransaction(
   wallet: string,
   taskKey: AirdropTaskKey,
   day: string,
   excludeTxHashes?: ReadonlySet<string>,
 ): Promise<OnchainProof> {
-  const walletLower = lower(wallet);
-  const dayStart = utcDayStartSeconds(day);
-  const dayEnd = dayStart + 86_400;
-
-  try {
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const txs = await fetchTransactions(walletLower, page);
-      for (const tx of txs) {
-        const timestamp = Number(tx.timeStamp);
-        if (timestamp >= dayEnd) continue;
-        if (timestamp < dayStart) return { status: "not-found" };
-
-        const matchedHash = matchTaskTransaction(
-          tx,
-          walletLower,
-          taskKey,
-          dayStart,
-          dayEnd,
-          excludeTxHashes,
-        );
-        if (matchedHash) return { status: "verified", txHash: matchedHash };
-      }
-      if (txs.length < PAGE_SIZE) break;
-    }
-    return { status: "not-found" };
-  } catch (error) {
-    console.error(
-      "[airdrop] on-chain verification failed:",
-      error instanceof Error ? error.message : error,
-    );
-    return { status: "unavailable" };
-  }
+  const result = await findAllTaskTransactions(wallet, [taskKey], day, excludeTxHashes);
+  if (result.status === "unavailable") return { status: "unavailable" };
+  const txHash = result.matches[taskKey];
+  return txHash ? { status: "verified", txHash } : { status: "not-found" };
 }
