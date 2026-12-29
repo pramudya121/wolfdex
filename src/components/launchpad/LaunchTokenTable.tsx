@@ -3,7 +3,7 @@ import { ethers } from "ethers";
 import { Star, TrendingDown, TrendingUp } from "lucide-react";
 import type { LaunchTokenSummary } from "@/lib/launchpad/chain";
 import { fmtAmount, fmtCompactEth, fmtEth, shortAddress } from "@/lib/launchpad/format";
-import { FALLBACK_TOKEN_LOGO } from "./ui";
+import { TokenLogoImage } from "./ui";
 
 interface LaunchTokenTableProps {
   tokens: LaunchTokenSummary[];
@@ -58,7 +58,7 @@ export default function LaunchTokenTable({
             const progress =
               token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
             const nativePrice = token.priceWei
-              ? Number(ethers.utils.formatUnits(token.priceWei, token.decimals))
+              ? Number(ethers.utils.formatEther(token.priceWei))
               : null;
             const priceUsd = nativePrice !== null && nativeUsd > 0 ? nativePrice * nativeUsd : null;
             const nativeMarketCap = token.marketCapWei
@@ -82,8 +82,8 @@ export default function LaunchTokenTable({
                     search={{ initialBuy: "" }}
                     className="flex min-w-0 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-wolf-red"
                   >
-                    <img
-                      src={logos.get(key) || FALLBACK_TOKEN_LOGO}
+                    <TokenLogoImage
+                      src={logos.get(key)}
                       alt=""
                       loading="lazy"
                       className="size-8 shrink-0 rounded-lg border border-wolf-border/40 object-cover"

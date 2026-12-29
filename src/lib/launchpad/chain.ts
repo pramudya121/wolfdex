@@ -568,6 +568,8 @@ export interface CurveActivity {
   tradesTruncated: boolean;
   /** True when trades came from the quick Supabase cache and holders are still unavailable. */
   partial?: boolean;
+  /** True when complete trade history was loaded/synced from Supabase. */
+  fullHistory?: boolean;
 }
 
 const sortLogs = (logs: ethers.providers.Log[]) =>
@@ -711,29 +713,26 @@ async function parseTradeLogs(
 
 const pendingTradeIndexHashes = new Set<string>();
 
-/** Persist a small verified-by-contract trade sample so later chart visits can hydrate from Supabase. */
+/** Persist fresh verified-by-contract trades in a single batched request so charts load fast from Supabase. */
 function indexRecentTrades(trades: CurveTrade[], token: string) {
   if (typeof window === "undefined") return;
-  const hashes = [...new Set(trades.map((trade) => trade.txHash))]
+  const hashes = [...new Set(trades.map((trade) => trade.txHash.toLowerCase()))]
     .slice(-20)
     .filter((hash) => !pendingTradeIndexHashes.has(hash));
   if (hashes.length === 0) return;
   hashes.forEach((hash) => pendingTradeIndexHashes.add(hash));
 
-  void Promise.all(
-    hashes.map(async (transactionHash) => {
-      try {
-        const response = await fetch("/api/public/launchpad-trades", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ transactionHash, token }),
-        });
-        if (!response.ok) pendingTradeIndexHashes.delete(transactionHash);
-      } catch {
-        pendingTradeIndexHashes.delete(transactionHash);
-      }
-    }),
-  );
+  void fetch("/api/public/launchpad-trades", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transactionHashes: hashes, token }),
+  })
+    .then((response) => {
+      if (!response.ok) hashes.forEach((hash) => pendingTradeIndexHashes.delete(hash));
+    })
+    .catch(() => {
+      hashes.forEach((hash) => pendingTradeIndexHashes.delete(hash));
+    });
   if (pendingTradeIndexHashes.size > 1_000) pendingTradeIndexHashes.clear();
 }
 

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { CurveDetail } from "@/lib/launchpad/chain";
 import { explorerAddressUrl, shortAddress } from "@/lib/launchpad/format";
 import { nowSeconds, timeAgo } from "@/lib/launchpad/activity";
-import { Badge, secondaryButtonClass } from "./ui";
+import { Badge, TokenLogoImage, secondaryButtonClass } from "./ui";
 
 async function copyToClipboard(value: string, message: string) {
   try {
@@ -36,9 +36,10 @@ export default function CurveHeader({
 
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-center min-w-0">
-      <img
+      <TokenLogoImage
         src={logo}
         alt={`${symbol} logo`}
+        loading="eager"
         className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl object-cover bg-wolf-surface shrink-0"
       />
       <div className="min-w-0 flex-1">

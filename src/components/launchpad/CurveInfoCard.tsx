@@ -8,7 +8,7 @@ import {
 } from "@/lib/launchpad/activity";
 import type { CurveDetail, CurveTrade } from "@/lib/launchpad/chain";
 import { fmtEth } from "@/lib/launchpad/format";
-import { ProgressBar, Stat } from "./ui";
+import { ProgressBar, Stat, TokenLogoImage } from "./ui";
 import TokenSocialLinks from "./TokenSocialLinks";
 
 interface CurveInfoCardProps {
@@ -42,7 +42,7 @@ export default function CurveInfoCard({ detail, trades, logo, socialLinks }: Cur
   return (
     <section aria-labelledby="curve-info-title" className="wolf-card rounded-2xl p-4 min-w-0">
       <div className="flex items-center gap-3 min-w-0">
-        <img
+        <TokenLogoImage
           src={logo}
           alt=""
           className="w-10 h-10 rounded-lg object-cover bg-wolf-surface shrink-0"

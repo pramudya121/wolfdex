@@ -198,18 +198,19 @@ async function handle(request: Request) {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: existing, error: lookupError } = await supabaseAdmin
       .from("launchpad_tokens")
-      .select("logo_url, verified, social_links")
-      .eq("address", tokenAddress)
+      .select("address, logo_url, verified, social_links")
+      .ilike("address", tokenAddress)
       .maybeSingle();
     if (lookupError)
       return json(503, { error: "Token was verified, but the registry could not be updated." });
 
+    const savedAddress = existing?.address ?? tokenAddress;
     const savedSocialLinks = hasCreatorMetadata ? socialLinks : (existing?.social_links ?? {});
     const savedLogoUrl = logoUrl ?? existing?.logo_url ?? null;
     const savedVerified = existing?.verified ?? false;
     const { error } = await supabaseAdmin.from("launchpad_tokens").upsert(
       {
-        address: tokenAddress,
+        address: savedAddress,
         name,
         symbol,
         decimals,
@@ -224,7 +225,7 @@ async function handle(request: Request) {
       return json(503, { error: "Token was verified, but the registry could not be updated." });
     return json(200, {
       token: {
-        address: tokenAddress,
+        address: savedAddress,
         name,
         symbol,
         decimals,
@@ -239,10 +240,181 @@ async function handle(request: Request) {
   }
 }
 
+const OWNABLE_ABI = ["function owner() view returns (address)"];
+
+async function readRegistry(request: Request) {
+  const url = new URL(request.url);
+  const addressParam = url.searchParams.get("token");
+  if (addressParam !== null && !ethers.utils.isAddress(addressParam)) {
+    return json(400, { error: "A valid token address is required." });
+  }
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let query = supabaseAdmin
+      .from("launchpad_tokens")
+      .select(
+        "address, name, symbol, decimals, logo_url, social_links, creator, verified, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (addressParam) {
+      query = query.ilike("address", ethers.utils.getAddress(addressParam));
+    }
+    const { data, error } = await query;
+    if (error) throw error;
+    return json(200, { tokens: data ?? [] });
+  } catch {
+    return json(503, { error: "Could not read launchpad token registry." });
+  }
+}
+
+async function updateMetadata(request: Request) {
+  if (!validOrigin(request)) return json(403, { error: "A same-origin request is required." });
+  const bodyText = await readBoundedBody(request);
+  if (bodyText === null) return json(413, { error: "Request is too large." });
+
+  let body: {
+    token?: unknown;
+    logoUrl?: unknown;
+    socialLinks?: unknown;
+    authorization?: unknown;
+  };
+  try {
+    body = JSON.parse(bodyText) as typeof body;
+  } catch {
+    return json(400, { error: "Invalid request body." });
+  }
+
+  if (typeof body.token !== "string" || !ethers.utils.isAddress(body.token)) {
+    return json(400, { error: "A valid token address is required." });
+  }
+
+  let socialLinks;
+  try {
+    socialLinks = normalizeLaunchpadSocialLinks(body.socialLinks);
+  } catch (error) {
+    return json(400, {
+      error: error instanceof Error ? error.message : "Social links are invalid.",
+    });
+  }
+
+  const tokenAddress = ethers.utils.getAddress(body.token);
+  const signer = verifyWalletAuthorization(
+    body.authorization,
+    "launchpad-metadata",
+    new URL(request.url).origin,
+    launchpadMetadataResource(tokenAddress, socialLinks),
+  );
+  if (!signer) {
+    return json(401, { error: "Sign the token metadata update with an authorized wallet." });
+  }
+
+  const logoUrl = safeLogoUrl(body.logoUrl, signer);
+  if (logoUrl === undefined) {
+    return json(400, { error: "Logo URL is not an authorized token-logo object." });
+  }
+
+  try {
+    const factory = factoryAt();
+    const provider = factory.provider as ethers.providers.Provider;
+    const ownerContract = new ethers.Contract(CONTRACTS.AGGREGATOR, OWNABLE_ABI, provider);
+    const [factoryInfo, aggregatorOwner, meta] = await Promise.all([
+      factory.getTokenInfo(tokenAddress),
+      ownerContract.owner().catch(() => ""),
+      fetchTokenMeta(tokenAddress),
+    ]);
+
+    const curve = String(factoryInfo.curve ?? factoryInfo[0] ?? "");
+    const creator = String(factoryInfo.creator ?? factoryInfo[1] ?? "");
+    if (
+      !ethers.utils.isAddress(curve) ||
+      curve === ethers.constants.AddressZero ||
+      !ethers.utils.isAddress(creator)
+    ) {
+      return json(404, { error: "Token is not registered with the launchpad factory." });
+    }
+
+    const signerLower = signer.toLowerCase();
+    const isAuthorized =
+      signerLower === creator.toLowerCase() ||
+      (ethers.utils.isAddress(aggregatorOwner) && signerLower === aggregatorOwner.toLowerCase());
+    if (!isAuthorized) {
+      return json(403, {
+        error: "Only the token creator or platform owner can edit this profile.",
+      });
+    }
+
+    const name = meta.name?.trim();
+    const symbol = meta.symbol?.trim();
+    const decimals = meta.decimals;
+    if (
+      !name ||
+      name.length < 2 ||
+      name.length > 32 ||
+      !symbol ||
+      symbol.length < 2 ||
+      symbol.length > 11 ||
+      !Number.isInteger(decimals) ||
+      decimals < 0 ||
+      decimals > 36
+    ) {
+      return json(422, { error: "Token metadata did not meet registry requirements." });
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: existing, error: lookupError } = await supabaseAdmin
+      .from("launchpad_tokens")
+      .select("address, logo_url, verified, social_links")
+      .ilike("address", tokenAddress)
+      .maybeSingle();
+    if (lookupError) {
+      return json(503, { error: "Could not read existing token registry record." });
+    }
+
+    const savedAddress = existing?.address ?? tokenAddress;
+    const savedLogoUrl = body.logoUrl === null ? null : (logoUrl ?? existing?.logo_url ?? null);
+    const savedSocialLinks =
+      body.socialLinks !== undefined ? socialLinks : (existing?.social_links ?? {});
+    const savedVerified = existing?.verified ?? false;
+
+    const { error } = await supabaseAdmin.from("launchpad_tokens").upsert(
+      {
+        address: savedAddress,
+        name,
+        symbol,
+        decimals,
+        logo_url: savedLogoUrl,
+        social_links: savedSocialLinks as Json,
+        creator: ethers.utils.getAddress(creator),
+        verified: savedVerified,
+      },
+      { onConflict: "address" },
+    );
+    if (error) return json(503, { error: "Could not update the token registry record." });
+
+    return json(200, {
+      token: {
+        address: savedAddress,
+        name,
+        symbol,
+        decimals,
+        logo_url: savedLogoUrl,
+        social_links: savedSocialLinks as Json,
+        creator: ethers.utils.getAddress(creator),
+        verified: savedVerified,
+      },
+    });
+  } catch {
+    return json(503, { error: "Could not verify the token on the network. Please retry." });
+  }
+}
+
 export const Route = createFileRoute("/api/public/launchpad-token")({
   server: {
     handlers: {
+      GET: ({ request }: { request: Request }) => readRegistry(request),
       POST: ({ request }: { request: Request }) => handle(request),
+      PATCH: ({ request }: { request: Request }) => updateMetadata(request),
     },
   },
   // The TanStack route generator does not type API-only file routes yet.
