@@ -334,7 +334,7 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
 
   const cachedTrades = cached.data ?? [];
   const hasCachedData = cached.data !== undefined || confirmed.data !== undefined;
-  const mergedTrades = mergeTrades(activity.data?.trades ?? [], cachedTrades, confirmed.data ?? []);
+  const mergedTrades = mergeTrades(confirmed.data ?? [], activity.data?.trades ?? [], cachedTrades);
   const fullHistory = historyKey !== null && completedHistoryKey === historyKey;
 
   const data = activity.data
