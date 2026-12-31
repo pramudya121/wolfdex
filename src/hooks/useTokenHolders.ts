@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import useSWR from "swr";
 
 export interface TokenHolder {
   address: string;
@@ -14,50 +14,37 @@ interface HolderResponse {
   }>;
 }
 
-export function useTokenHolders(tokenAddress: string | null) {
-  const [holders, setHolders] = useState<TokenHolder[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+async function fetchHolders(token: string, forceRefresh = false): Promise<TokenHolder[]> {
+  const params = new URLSearchParams({ token });
+  if (forceRefresh) params.set("refresh", "1");
+  const response = await fetch(`/api/public/token-holders?${params.toString()}`);
+  if (!response.ok) throw new Error(`Holder data request failed (${response.status})`);
+  const payload = (await response.json()) as HolderResponse;
+  return (payload.holders ?? []).flatMap((row) => {
+    const balanceRaw = String(row.balance_raw);
+    if (
+      !/^0x[a-f\d]{40}$/i.test(row.holder_address) ||
+      !/^\d+$/.test(balanceRaw) ||
+      !Number.isInteger(row.rank) ||
+      row.rank < 1
+    )
+      return [];
+    return [{ address: row.holder_address, balanceRaw, rank: row.rank }];
+  });
+}
 
-  const fetchOnce = useCallback(
-    async (forceRefresh = false) => {
-      if (!tokenAddress || !/^0x[a-f\d]{40}$/i.test(tokenAddress)) {
-        setHolders([]);
-        return;
-      }
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(
-          `/api/public/token-holders?token=${encodeURIComponent(tokenAddress)}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!response.ok) throw new Error(`Holder data request failed (${response.status})`);
-        const payload = (await response.json()) as HolderResponse;
-        const rows = (payload.holders ?? []).flatMap((row) => {
-          const balanceRaw = String(row.balance_raw);
-          if (
-            !/^0x[a-f\d]{40}$/i.test(row.holder_address) ||
-            !/^\d+$/.test(balanceRaw) ||
-            !Number.isInteger(row.rank) ||
-            row.rank < 1
-          )
-            return [];
-          return [{ address: row.holder_address, balanceRaw, rank: row.rank }];
-        });
-        setHolders(rows);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not load top holders");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [tokenAddress],
+export function useTokenHolders(tokenAddress: string | null | undefined) {
+  const token = tokenAddress?.toLowerCase() ?? "";
+  const { data, error, isLoading, mutate } = useSWR(
+    /^0x[a-f\d]{40}$/.test(token) ? ["top-holders", token] : null,
+    ([, address]: [string, string]) => fetchHolders(address),
+    { refreshInterval: 60_000, revalidateOnFocus: true },
   );
 
-  useEffect(() => {
-    setHolders([]);
-    void fetchOnce();
-  }, [fetchOnce]);
-
-  return { holders, loading, error, refresh: () => fetchOnce(true) };
+  return {
+    holders: data ?? [],
+    loading: isLoading,
+    error: error instanceof Error ? error.message : error ? "Could not load top holders" : null,
+    refresh: () => mutate(fetchHolders(token, true), { revalidate: false }),
+  };
 }

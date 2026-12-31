@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ethers } from "ethers";
 import { useCurveActivity } from "@/hooks/useCurveActivity";
+import { useTokenHolders } from "@/hooks/useTokenHolders";
 import { useCurveDetail } from "@/hooks/useLaunchpad";
 import { useLaunchpadRegistry } from "@/hooks/useLaunchpadRegistry";
 import { useLaunchpadWatchlist } from "@/hooks/useLaunchpadWatchlist";
@@ -41,6 +42,7 @@ export default function LaunchTokenDetailView({
   initialBuyAmount?: string;
 }) {
   const isValidAddress = ethers.utils.isAddress(address);
+  useTokenHolders(isValidAddress ? address : null);
   const {
     data: detail,
     error,

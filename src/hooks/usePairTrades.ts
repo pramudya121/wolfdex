@@ -6,7 +6,7 @@
  * BUY or SELL of the tracked token (native side = quote).
  * Results are cached in localStorage for 60s so page revisits are instant.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ethers } from "ethers";
 import { getReadProvider } from "@/lib/rpc";
 import { PAIR_ABI } from "@/config/abis";
@@ -33,14 +33,14 @@ interface CacheEntry {
 const key = (pair: string, token: string) =>
   `wolfdex.trades.${pair.toLowerCase()}.${token.toLowerCase()}.v1`;
 
-function readCache(pair: string, token: string): Trade[] | null {
+function readCache(pair: string, token: string): CacheEntry | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(key(pair, token));
     if (!raw) return null;
     const c = JSON.parse(raw) as CacheEntry;
-    if (Date.now() - c.fetchedAt > CACHE_TTL) return null;
-    return c.trades;
+    if (!Array.isArray(c.trades) || typeof c.fetchedAt !== "number") return null;
+    return c;
   } catch {
     return null;
   }
@@ -63,22 +63,29 @@ export function usePairTrades(
   tokenDecimals = 18,
   limit = 25,
 ) {
-  const [trades, setTrades] = useState<Trade[]>([]);
+  const cacheKey = pairAddress ? key(pairAddress, tokenAddress) : "";
+  const currentKey = useRef(cacheKey);
+  currentKey.current = cacheKey;
+  const [tradeState, setTradeState] = useState<{ key: string; trades: Trade[] }>({
+    key: "",
+    trades: [],
+  });
+  const trades = tradeState.key === cacheKey ? tradeState.trades : [];
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchOnce = useCallback(
     async (force = false) => {
-      if (!pairAddress) {
-        setTrades([]);
-        return;
-      }
-      if (!force) {
-        const cached = readCache(pairAddress, tokenAddress);
-        if (cached) {
-          setTrades(cached.slice(0, limit));
-          return;
-        }
+      if (!pairAddress) return;
+      const requestKey = key(pairAddress, tokenAddress);
+      const isCurrent = () => currentKey.current === requestKey;
+      const setTrades = (next: Trade[]) => {
+        if (isCurrent()) setTradeState({ key: requestKey, trades: next });
+      };
+      const cached = readCache(pairAddress, tokenAddress);
+      if (cached) {
+        setTrades(cached.trades.slice(0, limit));
+        if (!force && Date.now() - cached.fetchedAt < CACHE_TTL) return;
       }
       setLoading(true);
       setError(null);
@@ -141,7 +148,12 @@ export function usePairTrades(
                 return [];
               }
             });
-            if (cachedTrades.length > 0) setTrades(cachedTrades.slice(0, limit));
+            if (
+              cachedTrades.length > 0 &&
+              (!cached?.trades.length || cachedTrades[0].block >= cached.trades[0].block)
+            ) {
+              setTrades(cachedTrades.slice(0, limit));
+            }
           }
         } catch {
           // Supabase cache is an accelerator; fall back to direct chain reads.
@@ -151,11 +163,12 @@ export function usePairTrades(
         const head = await provider.getBlockNumber();
         const from = Math.max(0, head - LOOKBACK_BLOCKS);
         const token0 = (await pair.token0()) as string;
-        const logs: ethers.Event[] = [];
+        const ranges: Array<Promise<ethers.Event[]>> = [];
         for (let start = from; start <= head; start += 2000) {
           const end = Math.min(start + 1999, head);
-          logs.push(...(await pair.queryFilter(pair.filters.Swap(), start, end)));
+          ranges.push(pair.queryFilter(pair.filters.Swap(), start, end));
         }
+        const logs = (await Promise.all(ranges)).flat();
         const tokenIsToken0 = String(token0).toLowerCase() === tokenAddress.toLowerCase();
 
         const recent = logs.slice(-limit).reverse();
@@ -209,17 +222,18 @@ export function usePairTrades(
         setTrades(out);
         writeCache(pairAddress, tokenAddress, out);
       } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Failed to load trades");
+        if (isCurrent()) setError(e instanceof Error ? e.message : "Failed to load trades");
       } finally {
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     },
     [pairAddress, tokenAddress, tokenDecimals, limit],
   );
 
   useEffect(() => {
-    setTrades([]);
-    fetchOnce(false);
+    setError(null);
+    setLoading(false);
+    void fetchOnce(false);
   }, [fetchOnce]);
 
   return { trades, loading, error, refresh: () => fetchOnce(true) };
