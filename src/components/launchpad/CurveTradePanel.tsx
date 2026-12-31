@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BigNumber, ethers, type ContractReceipt } from "ethers";
 import { Zap } from "lucide-react";
+import { toast } from "sonner";
 import { CHAIN_CONFIG } from "@/config/contracts";
 import { BONDING_CURVE_ABI, LAUNCH_TOKEN_ABI } from "@/config/launchpadAbis";
 import { useDexContext } from "@/context/DexContext";
@@ -27,24 +28,133 @@ const QUICK_SELL_PERCENTAGES = [25, 50, 75, 100];
 const SLIPPAGE_PRESETS = [0.5, 1, 3, 5];
 const DEFAULT_SLIPPAGE_PERCENT = 1;
 
-async function persistTradeWithRetry(transactionHash: string, token: string): Promise<boolean> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      const response = await fetch("/api/public/launchpad-trades", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactionHash, token }),
-      });
-      if (response.ok) return true;
-      if (response.status >= 400 && response.status < 500 && response.status !== 404) {
-        return false;
-      }
-    } catch {
-      // Retry transient network errors.
+// Memory also retains pending hashes if browser storage is unavailable for this session.
+const pendingTrades = new Map<string, Set<string>>();
+const tradeRequests = new Map<string, Promise<boolean>>();
+const tradeHashPattern = /^0x[0-9a-f]{64}$/i;
+
+function storageKey(token: string) {
+  return `launchpad-trade-retry:${CHAIN_CONFIG.chainIdHex}:${token.toLowerCase()}`;
+}
+
+function readPendingTrades(token: string): string[] | null {
+  try {
+    const value = window.localStorage.getItem(storageKey(token));
+    if (value === null) return [];
+    const parsed: unknown = JSON.parse(value);
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every((hash) => typeof hash === "string" && tradeHashPattern.test(hash))
+    ) {
+      return null;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1_500 * (attempt + 1)));
+    return parsed.map((hash: string) => hash.toLowerCase());
+  } catch {
+    return null;
   }
-  return false;
+}
+
+function queueTrade(token: string, transactionHash: string): boolean {
+  const key = token.toLowerCase();
+  const hash = transactionHash.toLowerCase();
+  const pending = pendingTrades.get(key) ?? new Set<string>();
+  pending.add(hash);
+  pendingTrades.set(key, pending);
+  const stored = readPendingTrades(token);
+  if (!stored) return false;
+  try {
+    window.localStorage.setItem(
+      storageKey(token),
+      JSON.stringify([...new Set([...stored, ...pending])]),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function removePendingTrade(token: string, transactionHash: string) {
+  const key = token.toLowerCase();
+  const hash = transactionHash.toLowerCase();
+  const stored = readPendingTrades(token);
+  if (stored) {
+    try {
+      const remaining = stored.filter((item) => item !== hash);
+      if (remaining.length)
+        window.localStorage.setItem(storageKey(token), JSON.stringify(remaining));
+      else window.localStorage.removeItem(storageKey(token));
+    } catch {
+      // A stale saved hash can safely be retried later.
+    }
+  }
+  pendingTrades.get(key)?.delete(hash);
+}
+
+function persistTradeWithRetry(transactionHash: string, token: string): Promise<boolean> {
+  const hash = transactionHash.toLowerCase();
+  const requestKey = `${token.toLowerCase()}:${hash}`;
+  const existing = tradeRequests.get(requestKey);
+  if (existing) return existing;
+
+  const request = (async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const response = await fetch("/api/public/launchpad-trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transactionHash: hash, token }),
+        });
+        if (response.ok) {
+          const payload: unknown = await response.json();
+          if (payload && typeof payload === "object") {
+            const { indexed, trades } = payload as { indexed?: unknown; trades?: unknown };
+            if (
+              (typeof indexed === "number" && indexed > 0) ||
+              (Array.isArray(trades) &&
+                trades.some((trade: unknown) => {
+                  if (!trade || typeof trade !== "object") return false;
+                  const tx = (trade as { transaction_hash?: unknown }).transaction_hash;
+                  return typeof tx === "string" && tx.toLowerCase() === hash;
+                }))
+            ) {
+              removePendingTrade(token, hash);
+              return true;
+            }
+          }
+        }
+        if (response.status >= 400 && response.status < 500 && response.status !== 404) break;
+      } catch {
+        // Retry network errors and invalid responses without discarding the hash.
+      }
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1_500 * (attempt + 1)));
+    }
+    return false;
+  })().finally(() => tradeRequests.delete(requestKey));
+  tradeRequests.set(requestKey, request);
+  return request;
+}
+
+function warnPendingTrade(token: string, hash: string) {
+  const stored = readPendingTrades(token)?.includes(hash.toLowerCase()) ?? false;
+  toast.warning("Trade confirmed on-chain, but saving is pending", {
+    id: `trade-save:${token.toLowerCase()}:${hash.toLowerCase()}`,
+    duration: Infinity,
+    description: stored
+      ? `Transaction ${hash}. Saving will be retried when you revisit this token or reconnect; indexing is not guaranteed.`
+      : `Transaction ${hash}. Browser storage is unavailable, so the retry may not survive a reload. Keep this hash; indexing is not guaranteed.`,
+  });
+}
+
+function retryPendingTrade(token: string, hash: string, onSaved: () => void) {
+  queueTrade(token, hash);
+  void persistTradeWithRetry(hash, token).then((saved) => {
+    if (saved) {
+      toast.dismiss(`trade-save:${token.toLowerCase()}:${hash.toLowerCase()}`);
+      onSaved();
+    } else {
+      warnPendingTrade(token, hash);
+    }
+  });
 }
 
 interface CurveTradePanelProps {
@@ -66,6 +176,30 @@ export default function CurveTradePanel({
   const [pending, setPending] = useState<"trade" | "approve" | null>(null);
   const [lastRefund, setLastRefund] = useState<BigNumber | null>(null);
   const [initialBuyPending, setInitialBuyPending] = useState(initialBuyAmount !== "");
+  const onTradedRef = useRef(onTraded);
+  onTradedRef.current = onTraded;
+
+  useEffect(() => {
+    const token = detail.token;
+    let active = true;
+    const retryPending = () => {
+      const pending = new Set([
+        ...(pendingTrades.get(token.toLowerCase()) ?? []),
+        ...(readPendingTrades(token) ?? []),
+      ]);
+      for (const hash of pending) {
+        retryPendingTrade(token, hash, () => {
+          if (active) onTradedRef.current();
+        });
+      }
+    };
+    retryPending();
+    window.addEventListener("online", retryPending);
+    return () => {
+      active = false;
+      window.removeEventListener("online", retryPending);
+    };
+  }, [detail.token]);
 
   const symbol = detail.symbol ?? "TOKEN";
   const feeBps =
@@ -265,10 +399,8 @@ export default function CurveTradePanel({
           }
         }
 
-        // Persist confirmed trade in Supabase with retry so reloads and other visitors stay fast.
-        void persistTradeWithRetry(receipt.transactionHash, detail.token).then((saved) => {
-          if (saved) onTraded();
-        });
+        // Queue before posting so a failed save can be retried on a later visit.
+        retryPendingTrade(detail.token, receipt.transactionHash, () => onTraded());
 
         setInitialBuyPending(false);
         setInput("");

@@ -10,7 +10,13 @@ const CHAIN_ID = CHAIN_CONFIG.chainId;
 const MAX_BODY_BYTES = 8_192;
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 1_000;
+const MAX_OFFSET = 2_147_483_647 - MAX_LIMIT;
 const MAX_SYNC_PAGES = 10;
+const MAX_CURSOR_KEYS = 16;
+const MAX_CURSOR_KEY_LENGTH = 64;
+const MAX_CURSOR_VALUE_LENGTH = 512;
+const PUBLIC_TRADE_COLUMNS =
+  "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei::text, eth_refunded_wei::text, token_amount::text, price_wei::text";
 const MAX_BATCH_TXS = 20;
 const SECONDS_PER_DAY = 86_400;
 const db = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
@@ -36,6 +42,24 @@ type TradeRow = {
   token_amount: string;
   price_wei: string;
 };
+
+type ExplorerCursor = Record<string, string | number>;
+
+function isExplorerCursor(value: unknown): value is ExplorerCursor {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length > 0 &&
+    entries.length <= MAX_CURSOR_KEYS &&
+    entries.every(
+      ([key, item]) =>
+        key.length <= MAX_CURSOR_KEY_LENGTH &&
+        /^[a-zA-Z0-9_]+$/.test(key) &&
+        ((typeof item === "string" && item.length <= MAX_CURSOR_VALUE_LENGTH) ||
+          (typeof item === "number" && Number.isSafeInteger(item))),
+    )
+  );
+}
 
 type ExplorerLogItem = {
   block_number?: string | number;
@@ -193,7 +217,7 @@ async function readSummary(request: Request) {
   try {
     const { data, error } = await db
       .from("launchpad_curve_trades")
-      .select("token_address, price_wei, block_number, log_index, block_timestamp")
+      .select("token_address, price_wei::text, block_number, log_index, block_timestamp")
       .eq("chain_id", CHAIN_ID)
       .in("token_address", tokens)
       .gte("block_timestamp", since)
@@ -226,6 +250,11 @@ async function readTrades(request: Request) {
   const token = url.searchParams.get("token") ?? "";
   if (!ethers.utils.isAddress(token))
     return json(400, { error: "A valid token address is required." });
+  const offsetParam = url.searchParams.get("offset") ?? "0";
+  const offset = Number(offsetParam);
+  if (!/^\d+$/.test(offsetParam) || !Number.isSafeInteger(offset) || offset > MAX_OFFSET) {
+    return json(400, { error: "A valid offset is required." });
+  }
   const rawLimit = Number(url.searchParams.get("limit") ?? DEFAULT_LIMIT);
   const limit = Number.isFinite(rawLimit)
     ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_LIMIT)
@@ -235,39 +264,35 @@ async function readTrades(request: Request) {
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
     const { data, error, count } = await db
       .from("launchpad_curve_trades")
-      .select(
-        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
-        { count: "exact" },
-      )
+      .select(PUBLIC_TRADE_COLUMNS, { count: "exact" })
       .eq("chain_id", CHAIN_ID)
       .eq("curve_address", curve.toLowerCase())
       .order("block_number", { ascending: false })
       .order("log_index", { ascending: false })
-      .limit(limit);
+      .range(offset, offset + limit - 1);
     if (error) throw error;
-    return json(200, { trades: data ?? [], totalCount: count ?? data?.length ?? 0 });
+    if (count === null) throw new Error("Trade count unavailable");
+    return json(200, { trades: data ?? [], totalCount: count });
   } catch {
     return json(503, { error: "Could not read launchpad trades." });
   }
 }
 
-async function syncFromExplorer(token: string, curve: string) {
+async function syncFromExplorer(token: string, curve: string, cursor: ExplorerCursor | null) {
   const rows: TradeRow[] = [];
-  let nextParams: Record<string, string | number> | null = null;
+  let nextParams: ExplorerCursor | null = cursor;
   let historyComplete = false;
 
   for (let page = 0; page < MAX_SYNC_PAGES; page += 1) {
     const url = new URL(`/api/v2/addresses/${curve}/logs`, CHAIN_CONFIG.blockExplorer);
     for (const [key, value] of Object.entries(nextParams ?? {})) {
-      if (/^[a-zA-Z0-9_]+$/.test(key) && (typeof value === "string" || typeof value === "number")) {
-        url.searchParams.set(key, String(value));
-      }
+      url.searchParams.set(key, String(value));
     }
     const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
     if (!response.ok) throw new Error(`Explorer returned ${response.status}`);
     const payload = (await response.json()) as {
       items?: ExplorerLogItem[];
-      next_page_params?: Record<string, string | number> | null;
+      next_page_params?: unknown;
     };
     if (!Array.isArray(payload.items)) throw new Error("Invalid explorer response");
 
@@ -310,11 +335,14 @@ async function syncFromExplorer(token: string, curve: string) {
       if (parsed) rows.push(parsed);
     }
 
-    nextParams = payload.next_page_params ?? null;
-    if (!nextParams) {
+    const nextCursor = payload.next_page_params ?? null;
+    if (nextCursor === null) {
+      nextParams = null;
       historyComplete = true;
       break;
     }
+    if (!isExplorerCursor(nextCursor)) throw new Error("Invalid explorer cursor");
+    nextParams = nextCursor;
   }
 
   if (rows.length > 0) {
@@ -327,9 +355,7 @@ async function syncFromExplorer(token: string, curve: string) {
 
   const { data: stored, error: readError } = await db
     .from("launchpad_curve_trades")
-    .select(
-      "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
-    )
+    .select(PUBLIC_TRADE_COLUMNS)
     .eq("chain_id", CHAIN_ID)
     .eq("curve_address", curve.toLowerCase())
     .order("block_number", { ascending: false })
@@ -340,6 +366,7 @@ async function syncFromExplorer(token: string, curve: string) {
   return {
     indexed: rows.length,
     historyComplete,
+    nextCursor: nextParams,
     trades: stored ?? [],
   };
 }
@@ -399,11 +426,18 @@ async function indexTransaction(request: Request) {
     transactionHashes?: unknown;
     token?: unknown;
     sync?: unknown;
+    nextCursor?: unknown;
   };
   try {
     body = JSON.parse(bodyText) as typeof body;
   } catch {
     return json(400, { error: "Invalid request body." });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(400, { error: "Invalid request body." });
+  }
+  if (body.nextCursor != null && !isExplorerCursor(body.nextCursor)) {
+    return json(400, { error: "A valid explorer cursor is required." });
   }
   if (typeof body.token !== "string" || !ethers.utils.isAddress(body.token)) {
     return json(400, { error: "A valid token address is required." });
@@ -415,7 +449,7 @@ async function indexTransaction(request: Request) {
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
 
     if (body.sync === true) {
-      return json(200, await syncFromExplorer(token, curve));
+      return json(200, await syncFromExplorer(token, curve, body.nextCursor ?? null));
     }
 
     const hashList: string[] = [];
