@@ -45,6 +45,9 @@ const cachedTradesKey = (curve: string, token: string): CachedTradesKey => [
   CHAIN_CONFIG.chainId,
 ];
 
+const previewTradesKey = ([, curve, token, chainId]: CachedTradesKey) =>
+  ["launchpad:curve-preview-trades", curve, token, chainId] as const;
+
 // Numbers from JSON may already have lost precision. Only accept safe numbers or
 // decimal strings, and only convert strings to numbers where the result is safe.
 function decimalString(value: unknown): string | null {
@@ -121,9 +124,10 @@ function parseTradeRows(rows: unknown[]): CurveTrade[] {
   });
 }
 
-async function fetchCachedTrades(
+export async function fetchCachedTrades(
   [, , token]: CachedTradesKey,
   signal?: AbortSignal,
+  onFirstPage?: (trades: CurveTrade[]) => void,
 ): Promise<CurveTrade[]> {
   const trades: CurveTrade[] = [];
   const seen = new Set<string>();
@@ -156,6 +160,8 @@ async function fetchCachedTrades(
       trades.push(trade);
     }
     if (trades.length === count) return mergeTrades(trades);
+    // Pages are newest first, so the first one can be shown while older ones load.
+    if (page === 0) onFirstPage?.(mergeTrades(trades));
   }
   throw new Error("Trade history pagination limit exceeded");
 }
@@ -193,10 +199,19 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
   const { mutate } = useSWRConfig();
   const historyKey = curve && token ? `${normalized(curve)}:${normalized(token)}` : null;
   const [completedHistoryKey, setCompletedHistoryKey] = useState<string | null>(null);
-  const cached = useSWR(curve && token ? cachedTradesKey(curve, token) : null, fetchCachedTrades, {
-    refreshInterval: 30_000,
-    revalidateOnFocus: true,
-  });
+  const cached = useSWR(
+    curve && token ? cachedTradesKey(curve, token) : null,
+    (key: CachedTradesKey) =>
+      fetchCachedTrades(key, undefined, (trades) => {
+        // Writing to the fetcher's own key would make SWR discard the full result.
+        void mutate(previewTradesKey(key), trades, { revalidate: false });
+      }),
+    { refreshInterval: 30_000, revalidateOnFocus: true },
+  );
+  const preview = useSWR<CurveTrade[]>(
+    curve && token ? previewTradesKey(cachedTradesKey(curve, token)) : null,
+    null,
+  );
   // Keep receipt-confirmed trades in a separate cache that GET revalidation cannot replace.
   const confirmed = useSWR<CurveTrade[]>(
     curve && token
@@ -332,8 +347,11 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
     [curve, token, addToConfirmedTrades],
   );
 
-  const cachedTrades = cached.data ?? [];
-  const hasCachedData = cached.data !== undefined || confirmed.data !== undefined;
+  // The preview only stands in until a complete (or explorer-synced) result exists,
+  // so it can never restore trades that a later refresh has removed.
+  const availableTrades = cached.data ?? preview.data;
+  const cachedTrades = availableTrades ?? [];
+  const hasCachedData = availableTrades !== undefined || confirmed.data !== undefined;
   const mergedTrades = mergeTrades(confirmed.data ?? [], activity.data?.trades ?? [], cachedTrades);
   const fullHistory = historyKey !== null && completedHistoryKey === historyKey;
 

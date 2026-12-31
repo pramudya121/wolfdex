@@ -5,7 +5,7 @@ import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
 import { timeAgo } from "@/lib/launchpad/activity";
 import { isZeroAddress, type CurveActivity, type CurveDetail } from "@/lib/launchpad/chain";
 import { useLaunchpadComments } from "@/hooks/useLaunchpadComments";
-import { useLaunchpadHolders } from "@/hooks/useLaunchpadHolders";
+import { useTokenHolders } from "@/hooks/useTokenHolders";
 import TopHolders from "@/components/dex/market/TopHolders";
 import CurveCommentsPanel from "./CurveCommentsPanel";
 import {
@@ -301,7 +301,7 @@ function TransactionsTable({
 }
 
 function LaunchpadHoldersList({ detail }: { detail: CurveDetail }) {
-  const { holders, loading, error, refresh } = useLaunchpadHolders(detail.token);
+  const { holders, loading, error, refresh } = useTokenHolders(detail.token);
   return (
     <TopHolders
       holders={holders}
