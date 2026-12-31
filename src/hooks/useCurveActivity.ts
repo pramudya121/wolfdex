@@ -1,9 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ethers } from "ethers";
 import useSWR, { useSWRConfig } from "swr";
 import { CHAIN_CONFIG } from "@/config/contracts";
 import { supabase } from "@/integrations/supabase/client";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ACTIVITY_WINDOW_SECONDS,
   fetchCurveActivity,
@@ -14,12 +13,12 @@ import {
 
 const ACTIVITY_REFRESH_MS = 60_000;
 const LIVE_TRADE_REFRESH_MS = 6_000;
-const EXPLORER_SYNC_COOLDOWN_MS = 60_000;
-
-const lastSyncAttemptByCurve = new Map<string, number>();
+const PAGE_SIZE = 1_000;
+const MAX_PAGES = 10_000;
 
 type ActivityKey = [string, string, string];
 type CachedTradesKey = [string, string, string, number];
+type ExplorerCursor = Record<string, unknown>;
 type CachedTradeRow = {
   transaction_hash: unknown;
   log_index: unknown;
@@ -46,88 +45,119 @@ const cachedTradesKey = (curve: string, token: string): CachedTradesKey => [
   CHAIN_CONFIG.chainId,
 ];
 
-function parseTradeRows(rows: CachedTradeRow[]): CurveTrade[] {
-  return rows
-    .filter((row) => {
-      const block = Number(row.block_number);
-      const timestamp = Number(row.block_timestamp);
-      return (
-        typeof row.transaction_hash === "string" &&
-        /^0x[0-9a-f]{64}$/i.test(row.transaction_hash) &&
-        Number.isSafeInteger(Number(row.log_index)) &&
-        Number(row.log_index) >= 0 &&
-        Number.isSafeInteger(block) &&
-        Number.isFinite(timestamp) &&
-        timestamp > 0 &&
-        (row.side === "buy" || row.side === "sell") &&
-        typeof row.account_address === "string" &&
-        ethers.utils.isAddress(row.account_address) &&
-        /^\d+$/.test(String(row.eth_wei)) &&
-        /^\d+$/.test(String(row.token_amount)) &&
-        /^\d+$/.test(String(row.price_wei))
-      );
-    })
-    .map((row): CurveTrade => {
-      const refundedRaw = String(row.eth_refunded_wei ?? "0");
-      return {
-        side: row.side as CurveTrade["side"],
-        txHash: (row.transaction_hash as string).toLowerCase(),
-        logIndex: Number(row.log_index),
-        account: row.account_address as string,
-        ethWei: ethers.BigNumber.from(String(row.eth_wei)),
-        ethRefundedWei: /^\d+$/.test(refundedRaw)
-          ? ethers.BigNumber.from(refundedRaw)
-          : ethers.constants.Zero,
-        tokenAmount: ethers.BigNumber.from(String(row.token_amount)),
-        priceWei: ethers.BigNumber.from(String(row.price_wei)),
-        blockNumber: Number(row.block_number),
-        timestamp: Number(row.block_timestamp),
-      };
-    })
-    .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex);
+// Numbers from JSON may already have lost precision. Only accept safe numbers or
+// decimal strings, and only convert strings to numbers where the result is safe.
+function decimalString(value: unknown): string | null {
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return String(value);
+  }
+  return null;
 }
 
-async function fetchCachedTradesViaApi(token: string): Promise<CurveTrade[] | null> {
-  try {
-    const response = await fetch(
-      `/api/public/launchpad-trades?token=${encodeURIComponent(token)}&limit=1000`,
+function safeInteger(value: unknown): number | null {
+  const decimal = decimalString(value);
+  if (decimal === null) return null;
+  const result = Number(decimal);
+  return Number.isSafeInteger(result) ? result : null;
+}
+
+function canonicalCursorValue(value: unknown): unknown {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  if (Array.isArray(value)) return value.map(canonicalCursorValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, canonicalCursorValue(item)]),
     );
-    if (!response.ok) return null;
-    const payload = (await response.json()) as { trades?: CachedTradeRow[] };
-    if (!Array.isArray(payload.trades)) return null;
-    return parseTradeRows(payload.trades);
-  } catch {
-    return null;
   }
+  throw new Error("Invalid or unsafe explorer cursor");
 }
 
-async function fetchCachedTrades([, curve, token, chainId]: CachedTradesKey): Promise<
-  CurveTrade[]
-> {
-  const apiTrades = await fetchCachedTradesViaApi(token);
-  if (apiTrades !== null) return apiTrades;
+function parseTradeRows(rows: unknown[]): CurveTrade[] {
+  return rows.map((value): CurveTrade => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error("Invalid trade row");
+    }
+    const row = value as CachedTradeRow;
+    const logIndex = safeInteger(row.log_index);
+    const blockNumber = safeInteger(row.block_number);
+    const timestamp = safeInteger(row.block_timestamp);
+    const ethWei = decimalString(row.eth_wei);
+    const refundedWei = decimalString(row.eth_refunded_wei ?? "0");
+    const tokenAmount = decimalString(row.token_amount);
+    const priceWei = decimalString(row.price_wei);
+    if (
+      typeof row.transaction_hash !== "string" ||
+      !/^0x[0-9a-f]{64}$/i.test(row.transaction_hash) ||
+      logIndex === null ||
+      blockNumber === null ||
+      timestamp === null ||
+      timestamp === 0 ||
+      (row.side !== "buy" && row.side !== "sell") ||
+      typeof row.account_address !== "string" ||
+      !ethers.utils.isAddress(row.account_address) ||
+      ethWei === null ||
+      refundedWei === null ||
+      tokenAmount === null ||
+      priceWei === null
+    ) {
+      throw new Error("Invalid or unsafe trade row");
+    }
+    return {
+      side: row.side,
+      txHash: row.transaction_hash.toLowerCase(),
+      logIndex,
+      account: row.account_address,
+      ethWei: ethers.BigNumber.from(ethWei),
+      ethRefundedWei: ethers.BigNumber.from(refundedWei),
+      tokenAmount: ethers.BigNumber.from(tokenAmount),
+      priceWei: ethers.BigNumber.from(priceWei),
+      blockNumber,
+      timestamp,
+    };
+  });
+}
 
-  const db = supabase as unknown as SupabaseClient;
-  const rows: CachedTradeRow[] = [];
-  const pageSize = 1_000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await db
-      .from("launchpad_curve_trades")
-      .select(
-        "transaction_hash, log_index, block_number, block_timestamp, side, account_address, eth_wei, eth_refunded_wei, token_amount, price_wei",
-      )
-      .eq("chain_id", chainId)
-      .eq("curve_address", curve)
-      .order("block_number", { ascending: false })
-      .order("log_index", { ascending: false })
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
-    const page = (data ?? []) as unknown as CachedTradeRow[];
-    rows.push(...page);
-    if (page.length < pageSize) break;
+async function fetchCachedTrades(
+  [, , token]: CachedTradesKey,
+  signal?: AbortSignal,
+): Promise<CurveTrade[]> {
+  const trades: CurveTrade[] = [];
+  const seen = new Set<string>();
+  let totalCount: number | null = null;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const offset = page * PAGE_SIZE;
+    const response = await fetch(
+      `/api/public/launchpad-trades?token=${encodeURIComponent(token)}&limit=${PAGE_SIZE}&offset=${offset}`,
+      { signal },
+    );
+    if (!response.ok) throw new Error(`Trade history request failed (${response.status})`);
+    const payload = (await response.json()) as { trades?: unknown; totalCount?: unknown } | null;
+    const count = safeInteger(payload?.totalCount);
+    if (
+      !payload ||
+      !Array.isArray(payload.trades) ||
+      count === null ||
+      (totalCount !== null && count !== totalCount)
+    ) {
+      throw new Error("Invalid or changing trade history response");
+    }
+    totalCount = count;
+    if (payload.trades.length !== Math.min(PAGE_SIZE, Math.max(0, count - offset))) {
+      throw new Error("Incomplete trade history page");
+    }
+    for (const trade of parseTradeRows(payload.trades)) {
+      const key = `${trade.txHash}:${trade.logIndex}`;
+      if (seen.has(key)) throw new Error("Duplicate trade in paginated history");
+      seen.add(key);
+      trades.push(trade);
+    }
+    if (trades.length === count) return mergeTrades(trades);
   }
-
-  return parseTradeRows(rows);
+  throw new Error("Trade history pagination limit exceeded");
 }
 
 function mergeTrades(...groups: CurveTrade[][]): CurveTrade[] {
@@ -158,55 +188,100 @@ function cachedActivity(trades: CurveTrade[], fullHistory: boolean): CurveActivi
   };
 }
 
-/**
- * Supabase provides the full, fast trade history (backfilled from the block explorer
- * and kept fresh by every buy/sell POST + Realtime), while RPC tops up live blocks.
- */
+/** The API supplies indexed trades, while RPC tops up live blocks and holders. */
 export const useCurveActivity = (curve?: string | null, token?: string | null) => {
   const { mutate } = useSWRConfig();
+  const historyKey = curve && token ? `${normalized(curve)}:${normalized(token)}` : null;
+  const [completedHistoryKey, setCompletedHistoryKey] = useState<string | null>(null);
   const cached = useSWR(curve && token ? cachedTradesKey(curve, token) : null, fetchCachedTrades, {
     refreshInterval: 30_000,
     revalidateOnFocus: true,
   });
+  // Keep receipt-confirmed trades in a separate cache that GET revalidation cannot replace.
+  const confirmed = useSWR<CurveTrade[]>(
+    curve && token
+      ? ["launchpad:curve-confirmed-trades", normalized(curve), normalized(token)]
+      : null,
+    null,
+  );
   const activity = useSWR(
     curve && token ? activityKey(curve, token) : null,
     ([, c, t]: ActivityKey) => fetchCurveActivity(c, t),
     { refreshInterval: ACTIVITY_REFRESH_MS },
   );
   const refreshCachedTrades = cached.mutate;
+  const addToConfirmedTrades = confirmed.mutate;
 
-  // Backfill complete historical curve trades into Supabase once per curve cooldown window.
+  // Each response may index another explorer page. Only a successful GET after
+  // the final response proves that the entire indexed history has been read.
   useEffect(() => {
-    if (!curve || !token || typeof window === "undefined") return;
-    const key = normalized(curve);
-    const lastAttempt = lastSyncAttemptByCurve.get(key) ?? 0;
-    if (Date.now() - lastAttempt < EXPLORER_SYNC_COOLDOWN_MS) return;
-    lastSyncAttemptByCurve.set(key, Date.now());
-
+    if (!curve || !token || !historyKey || typeof window === "undefined") return;
+    const controller = new AbortController();
     let cancelled = false;
-    void fetch("/api/public/launchpad-trades", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, sync: true }),
-    })
-      .then(async (response) => {
-        if (!response.ok || cancelled) return;
-        const payload = (await response.json()) as { trades?: CachedTradeRow[] };
-        if (Array.isArray(payload.trades) && !cancelled) {
-          const syncedTrades = parseTradeRows(payload.trades);
-          void refreshCachedTrades((current) => mergeTrades(current ?? [], syncedTrades), {
-            revalidate: false,
-          });
+    setCompletedHistoryKey(null);
+
+    void (async () => {
+      let nextCursor: ExplorerCursor | null = null;
+      const seenCursors = new Set<string>();
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const response = await fetch("/api/public/launchpad-trades", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, sync: true, ...(nextCursor ? { nextCursor } : {}) }),
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`Explorer sync failed (${response.status})`);
+        const payload = (await response.json()) as {
+          trades?: unknown;
+          nextCursor?: unknown;
+          historyComplete?: unknown;
+        } | null;
+        if (cancelled) return;
+        if (
+          !payload ||
+          !Array.isArray(payload.trades) ||
+          typeof payload.historyComplete !== "boolean"
+        ) {
+          throw new Error("Invalid explorer sync response");
         }
-      })
-      .catch(() => {
-        lastSyncAttemptByCurve.delete(key);
-      });
+        const syncedTrades = parseTradeRows(payload.trades);
+        await refreshCachedTrades((current) => mergeTrades(current ?? [], syncedTrades), {
+          revalidate: false,
+        });
+        if (cancelled) return;
+        const fetchedTrades = await fetchCachedTrades(
+          cachedTradesKey(curve, token),
+          controller.signal,
+        );
+        if (cancelled) return;
+        await refreshCachedTrades(fetchedTrades, { revalidate: false });
+        if (cancelled) return;
+        if (payload.historyComplete) {
+          setCompletedHistoryKey(historyKey);
+          return;
+        }
+        if (
+          !payload.nextCursor ||
+          typeof payload.nextCursor !== "object" ||
+          Array.isArray(payload.nextCursor)
+        ) {
+          throw new Error("Missing explorer cursor");
+        }
+        nextCursor = payload.nextCursor as ExplorerCursor;
+        const cursorKey = JSON.stringify(canonicalCursorValue(nextCursor));
+        if (seenCursors.has(cursorKey)) throw new Error("Repeated explorer cursor");
+        seenCursors.add(cursorKey);
+      }
+      throw new Error("Explorer sync pagination limit exceeded");
+    })().catch(() => {
+      // Keep any cached/RPC trades visible as partial on failure or cancellation.
+    });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [curve, token, refreshCachedTrades]);
+  }, [curve, token, historyKey, refreshCachedTrades]);
 
   useEffect(() => {
     if (!curve) return;
@@ -250,27 +325,27 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
   const addConfirmedTrade = useCallback(
     (trade: CurveTrade) => {
       if (!curve || !token) return;
-      void refreshCachedTrades((current) => mergeTrades(current ?? [], [trade]), {
+      void addToConfirmedTrades((current) => mergeTrades(current ?? [], [trade]), {
         revalidate: false,
       });
     },
-    [curve, token, refreshCachedTrades],
+    [curve, token, addToConfirmedTrades],
   );
 
   const cachedTrades = cached.data ?? [];
-  const hasCachedData = cached.data !== undefined;
-  const mergedTrades = mergeTrades(activity.data?.trades ?? [], cachedTrades);
-  const fullHistory = hasCachedData && (cachedTrades.length > 0 || !activity.isLoading);
+  const hasCachedData = cached.data !== undefined || confirmed.data !== undefined;
+  const mergedTrades = mergeTrades(activity.data?.trades ?? [], cachedTrades, confirmed.data ?? []);
+  const fullHistory = historyKey !== null && completedHistoryKey === historyKey;
 
   const data = activity.data
     ? {
         ...activity.data,
         trades: mergedTrades,
-        fullHistory: fullHistory || activity.data.fullHistory,
+        fullHistory,
         windowSeconds: fullHistory
           ? Math.max(ACTIVITY_WINDOW_SECONDS, activity.data.windowSeconds)
           : activity.data.windowSeconds,
-        tradesTruncated: fullHistory ? false : activity.data.tradesTruncated,
+        tradesTruncated: !fullHistory,
       }
     : hasCachedData
       ? cachedActivity(mergedTrades, fullHistory)

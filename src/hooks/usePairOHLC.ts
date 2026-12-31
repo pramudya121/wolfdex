@@ -154,11 +154,10 @@ async function toPoints(
   const CHUNK = 10;
   for (let i = 0; i < blockNums.length; i += CHUNK) {
     const slice = blockNums.slice(i, i + CHUNK);
-    const blocks = await Promise.all(
-      slice.map((block) => provider.getBlock(block).catch(() => null)),
-    );
+    const blocks = await Promise.all(slice.map((block) => provider.getBlock(block)));
     slice.forEach((block, index) => {
-      if (blocks[index]) tsMap.set(block, blocks[index]!.timestamp);
+      if (!blocks[index]) throw new Error(`Failed to load block ${block}`);
+      tsMap.set(block, blocks[index].timestamp);
     });
   }
 
@@ -543,29 +542,34 @@ export function usePairOHLC(
       try {
         const provider = getReadProvider();
         const pair = new ethers.Contract(pairAddress, PAIR_ABI, provider);
-        const logs = await pair.queryFilter(pair.filters.Swap(), from + 1, head);
-        headRef.current = head;
-        setLatestBlock(head);
-        if (logs.length === 0) return;
-        const tokenDecimals = await getPairTokenDecimals(pairAddress, provider);
-        const fresh = bucketize(
-          await toPoints(logs, provider, tokenDecimals[0], tokenDecimals[1], invert),
-          interval,
-        );
-        setCandles((prev) => {
-          const merged = mergeCandles(prev, fresh);
-          writeCache({
-            candles: merged,
-            fetchedAt: Date.now(),
-            indexedThrough: head,
-            nextPageParams: null,
-            historyComplete: true,
-            pair: pairAddress,
-            interval,
-            invert,
-          });
-          return merged;
-        });
+        for (let cursor = from + 1; cursor <= head; ) {
+          const end = Math.min(cursor + LOG_CHUNK_BLOCKS - 1, head);
+          const logs = await pair.queryFilter(pair.filters.Swap(), cursor, end);
+          if (logs.length > 0) {
+            const tokenDecimals = await getPairTokenDecimals(pairAddress, provider);
+            const fresh = bucketize(
+              await toPoints(logs, provider, tokenDecimals[0], tokenDecimals[1], invert),
+              interval,
+            );
+            setCandles((prev) => {
+              const merged = mergeCandles(prev, fresh);
+              writeCache({
+                candles: merged,
+                fetchedAt: Date.now(),
+                indexedThrough: end,
+                nextPageParams: null,
+                historyComplete: true,
+                pair: pairAddress,
+                interval,
+                invert,
+              });
+              return merged;
+            });
+          }
+          headRef.current = end;
+          setLatestBlock(end);
+          cursor = end + 1;
+        }
       } catch {
         /* keep current candles; next block retries */
       } finally {
