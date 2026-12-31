@@ -42,7 +42,7 @@ export default function LaunchTokenCard({
   const progress = token.progress === null ? null : Math.max(0, Math.min(100, token.progress));
 
   return (
-    <article className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-wolf-border/50 bg-wolf-surface text-foreground transition-all duration-300 hover:-translate-y-1 hover:border-wolf-pink/50 hover:shadow-xl hover:shadow-wolf-pink/10 focus-within:border-wolf-pink/60">
+    <article className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-wolf-border/50 bg-wolf-surface text-foreground shadow-lg shadow-black/10 transition-all duration-300 hover:-translate-y-1 hover:border-wolf-pink/50 hover:shadow-xl hover:shadow-wolf-pink/10 focus-within:border-wolf-pink/60">
       <Link
         to="/launchpad/$address"
         params={{ address: token.token }}
@@ -82,7 +82,7 @@ export default function LaunchTokenCard({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-2.5">
+      <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex min-w-0 items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-base font-bold leading-tight">{name}</h3>
@@ -98,13 +98,13 @@ export default function LaunchTokenCard({
 
         <div className="flex items-end justify-between gap-2 border-b border-wolf-border/40 pb-2">
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Market cap</p>
+            <p className="text-sm text-muted-foreground">Market cap</p>
             <p className="mt-1 truncate font-mono text-sm font-bold tracking-tight">
               {marketCapText}
             </p>
           </div>
           <span
-            className={`flex shrink-0 items-center gap-1 pb-0.5 font-mono text-xs font-semibold ${changeClass}`}
+            className={`flex shrink-0 items-center gap-1 pb-0.5 font-mono text-sm font-semibold ${changeClass}`}
             aria-label={`24 hour change: ${changeLabel}`}
           >
             {change === null ? null : <ChangeIcon className="size-3.5" aria-hidden="true" />}
@@ -112,7 +112,7 @@ export default function LaunchTokenCard({
           </span>
         </div>
 
-        <dl className="flex justify-between gap-3 text-sm sm:text-xs">
+        <dl className="flex justify-between gap-3 text-sm">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Price</dt>
             <dd className="mt-1 truncate font-mono font-semibold">{priceText}</dd>
@@ -124,7 +124,7 @@ export default function LaunchTokenCard({
         </dl>
 
         <div className="mt-auto flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-sm sm:text-xs">
+          <div className="flex items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">Bonding progress</span>
             <span className="font-mono font-semibold">
               {progress === null ? "—" : `${progress.toFixed(2)}%`}
@@ -144,7 +144,7 @@ export default function LaunchTokenCard({
             )}
           </div>
         </div>
-        <p className="truncate border-t border-wolf-border/40 pt-2 text-[11px] text-muted-foreground">
+        <p className="truncate border-t border-wolf-border/40 pt-3 text-xs text-muted-foreground">
           Created by{" "}
           <span className="font-mono text-foreground/80">{shortAddress(token.creator)}</span>
         </p>
