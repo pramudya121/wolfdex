@@ -25,6 +25,8 @@ const BOUGHT_TOPIC = curveInterface.getEventTopic("Bought").toLowerCase();
 const SOLD_TOPIC = curveInterface.getEventTopic("Sold").toLowerCase();
 
 const curveByTokenCache = new Map<string, string>();
+const lastExplorerRefresh = new Map<string, number>();
+const EXPLORER_REFRESH_COOLDOWN_MS = 5_000;
 
 type TradeRow = {
   chain_id: number;
@@ -78,22 +80,14 @@ function json(status: number, body: Record<string, unknown>) {
   });
 }
 
-function validOrigin(request: Request) {
-  const value = request.headers.get("origin");
-  if (!value) return false;
-  try {
-    const origin = new URL(value);
-    return (
-      origin.origin === value &&
-      origin.origin === new URL(request.url).origin &&
-      !origin.username &&
-      !origin.password &&
-      (origin.protocol === "https:" ||
-        (origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname)))
-    );
-  } catch {
-    return false;
-  }
+/**
+ * Proxies and preview hosts can rewrite the request origin, so an exact
+ * Origin match rejects legitimate same-origin writes. Cross-site browser
+ * requests are already blocked by the CORS preflight for JSON bodies; the
+ * Fetch Metadata header is the remaining signal to refuse them.
+ */
+function isCrossSiteRequest(request: Request) {
+  return request.headers.get("sec-fetch-site") === "cross-site";
 }
 
 async function readBody(request: Request) {
@@ -262,6 +256,8 @@ async function readTrades(request: Request) {
   try {
     const curve = await getCurveForToken(ethers.utils.getAddress(token));
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
+    // The indexed history must outlive browser state, so fold in the newest explorer page before reading.
+    await refreshNewestTradesFromExplorer(token, curve).catch(() => undefined);
     const { data, error, count } = await db
       .from("launchpad_curve_trades")
       .select(PUBLIC_TRADE_COLUMNS, { count: "exact" })
@@ -278,12 +274,18 @@ async function readTrades(request: Request) {
   }
 }
 
-async function syncFromExplorer(token: string, curve: string, cursor: ExplorerCursor | null) {
+async function syncFromExplorer(
+  token: string,
+  curve: string,
+  cursor: ExplorerCursor | null,
+  maxPages = MAX_SYNC_PAGES,
+  readBack = true,
+) {
   const rows: TradeRow[] = [];
   let nextParams: ExplorerCursor | null = cursor;
   let historyComplete = false;
 
-  for (let page = 0; page < MAX_SYNC_PAGES; page += 1) {
+  for (let page = 0; page < maxPages; page += 1) {
     const url = new URL(`/api/v2/addresses/${curve}/logs`, CHAIN_CONFIG.blockExplorer);
     for (const [key, value] of Object.entries(nextParams ?? {})) {
       url.searchParams.set(key, String(value));
@@ -353,22 +355,44 @@ async function syncFromExplorer(token: string, curve: string, cursor: ExplorerCu
     if (error) throw error;
   }
 
-  const { data: stored, error: readError } = await db
-    .from("launchpad_curve_trades")
-    .select(PUBLIC_TRADE_COLUMNS)
-    .eq("chain_id", CHAIN_ID)
-    .eq("curve_address", curve.toLowerCase())
-    .order("block_number", { ascending: false })
-    .order("log_index", { ascending: false })
-    .limit(MAX_LIMIT);
-  if (readError) throw readError;
+  let stored: unknown[] = [];
+  if (readBack) {
+    const { data, error: readError } = await db
+      .from("launchpad_curve_trades")
+      .select(PUBLIC_TRADE_COLUMNS)
+      .eq("chain_id", CHAIN_ID)
+      .eq("curve_address", curve.toLowerCase())
+      .order("block_number", { ascending: false })
+      .order("log_index", { ascending: false })
+      .limit(MAX_LIMIT);
+    if (readError) throw readError;
+    stored = data ?? [];
+  }
 
   return {
     indexed: rows.length,
     historyComplete,
     nextCursor: nextParams,
-    trades: stored ?? [],
+    trades: stored,
   };
+}
+
+/** Keeps the stored history current without waiting for a browser sync request. */
+async function refreshNewestTradesFromExplorer(token: string, curve: string) {
+  const key = `${CHAIN_ID}:${curve.toLowerCase()}`;
+  const now = Date.now();
+  if (now - (lastExplorerRefresh.get(key) ?? 0) < EXPLORER_REFRESH_COOLDOWN_MS) return;
+  lastExplorerRefresh.set(key, now);
+  if (lastExplorerRefresh.size > 500) {
+    const oldest = lastExplorerRefresh.keys().next().value;
+    if (oldest) lastExplorerRefresh.delete(oldest);
+  }
+  try {
+    await syncFromExplorer(token, curve, null, 1, false);
+  } catch (error) {
+    lastExplorerRefresh.delete(key);
+    throw error;
+  }
 }
 
 async function indexTransactions(
@@ -418,7 +442,9 @@ async function indexTransactions(
 }
 
 async function indexTransaction(request: Request) {
-  if (!validOrigin(request)) return json(403, { error: "A same-origin request is required." });
+  if (isCrossSiteRequest(request)) {
+    return json(403, { error: "A same-origin request is required." });
+  }
   const bodyText = await readBody(request);
   if (bodyText === null) return json(413, { error: "Request is too large." });
   let body: {

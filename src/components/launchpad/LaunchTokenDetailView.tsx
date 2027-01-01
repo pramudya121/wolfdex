@@ -42,7 +42,11 @@ export default function LaunchTokenDetailView({
   initialBuyAmount?: string;
 }) {
   const isValidAddress = ethers.utils.isAddress(address);
-  useTokenHolders(isValidAddress ? address : null);
+  const {
+    holders: tokenHolders,
+    loading: holdersLoading,
+    refresh: refreshTokenHolders,
+  } = useTokenHolders(isValidAddress ? address : null);
   const {
     data: detail,
     error,
@@ -112,12 +116,14 @@ export default function LaunchTokenDetailView({
     void mutateActivity();
     void refreshCachedTrades();
     void refreshRegistry();
+    void refreshTokenHolders();
   };
   const handleTraded = (trade?: import("@/lib/launchpad/chain").CurveTrade) => {
     if (trade) addConfirmedTrade(trade);
     void mutate();
     void mutateActivity();
     void refreshCachedTrades();
+    void refreshTokenHolders();
   };
 
   return (
@@ -130,7 +136,13 @@ export default function LaunchTokenDetailView({
       />
 
       <div className="mt-5">
-        <CurveStatsRow detail={detail} activity={activity} />
+        <CurveStatsRow
+          detail={detail}
+          activity={activity}
+          holderCount={
+            holdersLoading && tokenHolders.length === 0 ? undefined : tokenHolders.length
+          }
+        />
       </div>
 
       {activityError && (

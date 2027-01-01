@@ -24,7 +24,7 @@ export default function TopHolders({
             Top holders · {symbol}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Explorer-indexed balances, cached in Supabase
+            On-chain balances, cached in Supabase
           </p>
         </div>
         <button
