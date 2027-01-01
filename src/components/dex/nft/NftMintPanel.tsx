@@ -120,12 +120,6 @@ export default function NftMintPanel({
               per passport · plus network gas
             </p>
           </div>
-          <span
-            aria-hidden="true"
-            className="flex size-11 shrink-0 items-center justify-center rounded-full border border-wolf-border/70 bg-wolf-dark/50 text-foreground/80"
-          >
-            <Gem className="size-5" strokeWidth={1.75} />
-          </span>
         </div>
 
         <div className="mt-5 rounded-2xl border border-wolf-border/60 bg-wolf-dark/40 p-4">

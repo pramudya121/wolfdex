@@ -2249,7 +2249,4 @@ const NFT_ABI_ENTRIES = [
 
 export const NFT_ABI: ethers.ContractInterface = NFT_ABI_ENTRIES;
 
-export const NFT_ABI_ENTRY_COUNT = NFT_ABI_ENTRIES.length;
-
-/** Pretty-printed ABI shown on the NFT page. */
 export const NFT_ABI_JSON = JSON.stringify(NFT_ABI_ENTRIES, null, 2);

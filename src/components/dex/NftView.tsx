@@ -1,7 +1,6 @@
 import { BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
 import { useDexContext } from "@/context/DexContext";
 import { useNftMint } from "@/hooks/useNftMint";
-import NftContractPanel from "./nft/NftContractPanel";
 import NftMintPanel from "./nft/NftMintPanel";
 
 const PASSPORT_IMAGE =
@@ -124,8 +123,6 @@ export default function NftView() {
           />
         </div>
       </div>
-
-      <NftContractPanel />
 
       <div className="mt-12 border-t border-wolf-border/50 pt-8 sm:mt-16 sm:pt-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
