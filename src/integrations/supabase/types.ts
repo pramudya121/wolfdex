@@ -33,56 +33,6 @@ export type Database = {
         }
         Relationships: []
       }
-      airdrop_completions: {
-        Row: {
-          created_at: string
-          day: string
-          points: number
-          task_key: string
-          tx_hash: string
-          wallet: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          day: string
-          points: number
-          task_key: string
-          tx_hash: string
-          wallet: string
-        }
-        Update: {
-          created_at?: string
-          day?: string
-          points?: number
-          task_key?: string
-          tx_hash?: string
-          wallet?: string
-        }
-        Relationships: []
-      }
-      page_visibility: {
-        Row: {
-          is_hidden: boolean
-          page_key: string
-          updated_at: string
-          updated_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          is_hidden?: boolean
-          page_key: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Update: {
-          is_hidden?: boolean
-          page_key?: string
-          updated_at?: string
-          updated_by?: string | null
-        }
-        Relationships: []
-      }
       domain_requests: {
         Row: {
           created_at: string
@@ -154,111 +104,6 @@ export type Database = {
         }
         Relationships: []
       }
-      launchpad_curve_trades: {
-        Row: {
-          account_address: string
-          block_hash: string
-          block_number: number
-          block_timestamp: number
-          chain_id: number
-          created_at: string
-          curve_address: string
-          eth_refunded_wei: number | string
-          eth_wei: number | string
-          log_index: number
-          price_wei: number | string
-          side: string
-          token_address: string
-          token_amount: number | string
-          transaction_hash: string
-        }
-        ComputedFields: never
-        Insert: {
-          account_address: string
-          block_hash: string
-          block_number: number
-          block_timestamp: number
-          chain_id: number
-          created_at?: string
-          curve_address: string
-          eth_refunded_wei?: number | string
-          eth_wei: number | string
-          log_index: number
-          price_wei: number | string
-          side: string
-          token_address: string
-          token_amount: number | string
-          transaction_hash: string
-        }
-        Update: {
-          account_address?: string
-          block_hash?: string
-          block_number?: number
-          block_timestamp?: number
-          chain_id?: number
-          created_at?: string
-          curve_address?: string
-          eth_refunded_wei?: number | string
-          eth_wei?: number | string
-          log_index?: number
-          price_wei?: number | string
-          side?: string
-          token_address?: string
-          token_amount?: number | string
-          transaction_hash?: string
-        }
-        Relationships: []
-      }
-      launchpad_indexer_state: {
-        Row: {
-          chain_id: number
-          cursor_block: number
-          cursor_hash: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          chain_id: number
-          cursor_block: number
-          cursor_hash: string
-          updated_at?: string
-        }
-        Update: {
-          chain_id?: number
-          cursor_block?: number
-          cursor_hash?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      launchpad_token_comments: {
-        Row: {
-          author_address: string
-          body: string
-          chain_id: number
-          created_at: string
-          id: string
-          token_address: string
-        }
-        ComputedFields: never
-        Insert: {
-          author_address: string
-          body: string
-          chain_id: number
-          created_at?: string
-          id?: string
-          token_address: string
-        }
-        Update: {
-          author_address?: string
-          body?: string
-          chain_id?: number
-          created_at?: string
-          id?: string
-          token_address?: string
-        }
-        Relationships: []
-      }
       launchpad_tokens: {
         Row: {
           address: string
@@ -267,7 +112,6 @@ export type Database = {
           decimals: number
           logo_url: string | null
           name: string
-          social_links: Json
           symbol: string
           verified: boolean
         }
@@ -279,7 +123,6 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name: string
-          social_links?: Json
           symbol: string
           verified?: boolean
         }
@@ -290,121 +133,8 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name?: string
-          social_links?: Json
           symbol?: string
           verified?: boolean
-        }
-        Relationships: []
-      }
-      launchpad_watchlists: {
-        Row: {
-          created_at: string
-          token_address: string
-          wallet_address: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string
-          token_address: string
-          wallet_address: string
-        }
-        Update: {
-          created_at?: string
-          token_address?: string
-          wallet_address?: string
-        }
-        Relationships: []
-      }
-      pair_swap_events: {
-        Row: {
-          block_hash: string
-          block_number: number
-          block_timestamp: number
-          chain_id: number
-          created_at: string
-          data: string
-          log_index: number
-          pair_address: string
-          topics: Json
-          transaction_hash: string
-        }
-        ComputedFields: never
-        Insert: {
-          block_hash: string
-          block_number: number
-          block_timestamp: number
-          chain_id: number
-          created_at?: string
-          data: string
-          log_index: number
-          pair_address: string
-          topics: Json
-          transaction_hash: string
-        }
-        Update: {
-          block_hash?: string
-          block_number?: number
-          block_timestamp?: number
-          chain_id?: number
-          created_at?: string
-          data?: string
-          log_index?: number
-          pair_address?: string
-          topics?: Json
-          transaction_hash?: string
-        }
-        Relationships: []
-      }
-      pair_swap_indexer_state: {
-        Row: {
-          chain_id: number
-          history_complete: boolean
-          next_page_params: Json | null
-          pair_address: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          chain_id: number
-          history_complete?: boolean
-          next_page_params?: Json | null
-          pair_address: string
-          updated_at?: string
-        }
-        Update: {
-          chain_id?: number
-          history_complete?: boolean
-          next_page_params?: Json | null
-          pair_address?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      token_holder_snapshots: {
-        Row: {
-          balance_raw: number | string
-          chain_id: number
-          fetched_at: string
-          holder_address: string
-          rank: number
-          token_address: string
-        }
-        ComputedFields: never
-        Insert: {
-          balance_raw: number | string
-          chain_id: number
-          fetched_at?: string
-          holder_address: string
-          rank: number
-          token_address: string
-        }
-        Update: {
-          balance_raw?: number | string
-          chain_id?: number
-          fetched_at?: string
-          holder_address?: string
-          rank?: number
-          token_address?: string
         }
         Relationships: []
       }
@@ -447,32 +177,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      airdrop_leaderboard: {
-        Args: {
-          p_limit?: number
-          p_wallet?: string | null
-        }
-        Returns: {
-          active_days: number
-          last_claim_at: string
-          participants: number
-          points_ahead: number | null
-          rank_position: number
-          streak_days: number
-          today_points: number
-          total_points: number
-          wallet: string
-        }[]
-      }
-      airdrop_stats: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          claims_today: number
-          participants: number
-          total_claims: number
-          total_points: number
-        }[]
-      }
+      [_ in never]: never
     }
     Enums: {
       [_ in never]: never
@@ -570,11 +275,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
