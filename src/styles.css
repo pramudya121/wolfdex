@@ -57,6 +57,8 @@
   --color-wolf-pink-glow: var(--wolf-pink-glow);
   --color-wolf-green: var(--wolf-green);
   --color-wolf-cyan: var(--wolf-cyan);
+  --color-wolf-blue: var(--wolf-blue);
+  --color-wolf-violet: var(--wolf-violet);
   --color-wolf-purple: var(--wolf-purple);
   --font-display: var(--font-display);
 }
@@ -107,6 +109,8 @@
   --wolf-pink-glow: oklch(0.55 0.28 325);
   --wolf-green: oklch(0.7 0.2 145);
   --wolf-cyan: oklch(0.75 0.15 200);
+  --wolf-blue: oklch(0.6 0.22 262);
+  --wolf-violet: oklch(0.56 0.24 298);
   --wolf-purple: oklch(0.6 0.2 300);
   --font-display: 'Inter', system-ui, -apple-system, sans-serif;
 }
@@ -181,6 +185,19 @@
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
+  }
+  .wolf-mint-gradient {
+    background: linear-gradient(90deg, var(--wolf-blue), var(--wolf-violet));
+  }
+  .wolf-mint-gradient:not(div):hover:not(:disabled) {
+    box-shadow: 0 0 28px -6px oklch(0.6 0.22 262 / 55%);
+    transform: translateY(-1px);
+  }
+  .wolf-mint-gradient:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
   }
   .wolf-btn-primary {
     background: linear-gradient(135deg, oklch(0.65 0.25 330), oklch(0.55 0.28 300));

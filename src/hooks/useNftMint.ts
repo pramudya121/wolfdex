@@ -96,8 +96,10 @@ export function useNftMint() {
     },
   );
 
-  const mint = useCallback(async () => {
+  const mint = useCallback(async (quantity = 1) => {
     if (isMinting) return;
+
+    const requestedQuantity = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
 
     if (!wallet.isConnected || !wallet.address || !wallet.walletType) {
       toast.info("Connect your wallet to mint the WolfDex OG Passport");
@@ -152,7 +154,7 @@ export function useNftMint() {
         },
         walletClaimed: alreadyClaimed.toString(),
         walletBalance: balance.toString(),
-        quantity: 1,
+        quantity: requestedQuantity,
       });
       if (!eligibility.ok) throw new Error(eligibility.message);
 
@@ -162,7 +164,7 @@ export function useNftMint() {
           currency: condition.currency,
           pricePerToken: condition.pricePerToken.toString(),
         },
-        1,
+        requestedQuantity,
       );
 
       const tx: ethers.ContractTransaction = await contract.claim(...request.args, {
@@ -179,7 +181,10 @@ export function useNftMint() {
 
       toast.success("WolfDex OG Passport minted", {
         id: toastId,
-        description: "Your passport is now in your wallet on Base.",
+        description:
+          requestedQuantity > 1
+            ? `Your ${requestedQuantity} passports are now in your wallet on Base.`
+            : "Your passport is now in your wallet on Base.",
         action: {
           label: "View TX",
           onClick: () =>

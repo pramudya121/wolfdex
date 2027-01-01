@@ -58,6 +58,14 @@ export function formatMintPrice(pricePerToken: string, currency: string): string
   return `${pricePerToken} units`;
 }
 
+export function formatMintTotal(
+  condition: Pick<ClaimConditionLike, "pricePerToken" | "currency">,
+  quantity: number,
+): string {
+  const total = ethers.BigNumber.from(condition.pricePerToken).mul(quantity);
+  return formatMintPrice(total.toString(), condition.currency);
+}
+
 export async function fetchNftMintState(claimer?: string | null): Promise<NftMintState> {
   const contract = new ethers.Contract(NFT_CONTRACT_ADDRESS, NFT_ABI, getNftReadProvider());
   const conditionId: ethers.BigNumber = await contract.getActiveClaimConditionId(NFT_TOKEN_ID);
