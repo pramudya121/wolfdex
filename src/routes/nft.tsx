@@ -8,13 +8,13 @@ export const Route = createFileRoute("/nft")({
       {
         name: "description",
         content:
-          "Discover the WolfDex OG Passport, the official early supporter NFT with exclusive benefits for the WolfDex ecosystem on LitVM.",
+          "Mint the WolfDex OG Passport, the official early supporter NFT on Base, with exclusive benefits for the WolfDex ecosystem.",
       },
       { property: "og:title", content: "WolfDex OG Passport NFT" },
       {
         property: "og:description",
         content:
-          "Secure your place in the Wolf Pack with the official WolfDex early supporter NFT.",
+          "Mint the official WolfDex early supporter NFT on Base and secure your place in the Wolf Pack.",
       },
       {
         property: "og:image",

@@ -1,8 +1,16 @@
-import { ArrowUpRight, BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
+import { BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
+import { useDexContext } from "@/context/DexContext";
+import { useNftMint } from "@/hooks/useNftMint";
+import NftContractPanel from "./nft/NftContractPanel";
+import NftMintPanel from "./nft/NftMintPanel";
 
 const PASSPORT_IMAGE =
   "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/WolfDex%20OG%20Passport.PNG-zDzcrxNAXuSZMlSGFb1nBVEJT6X6ai.png";
-const OPENSEA_URL = "https://opensea.io/item/base/0xc571e7dd11fe3c547f38062ab83defe1f36845b2/1";
+
+function formatCount(value: string) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed.toLocaleString("en-US") : value;
+}
 
 const benefits = [
   {
@@ -17,6 +25,9 @@ const benefits = [
 ];
 
 export default function NftView() {
+  const { wallet } = useDexContext();
+  const { state, isLoading, isError, isMinting, mint } = useNftMint();
+
   return (
     <section
       className="mx-auto w-full max-w-6xl px-4 pb-12 pt-5 sm:px-6 sm:pt-8"
@@ -77,10 +88,15 @@ export default function NftView() {
               </div>
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                  Total supply
+                  Minted supply
                 </p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
-                  1,000 <span className="text-xs font-medium text-muted-foreground">NFTs</span>
+                  {state
+                    ? `${formatCount(state.supplyClaimed)} / ${formatCount(state.maxClaimableSupply)}`
+                    : "1,000"}{" "}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {state ? "minted" : "NFTs"}
+                  </span>
                 </p>
               </div>
             </div>
@@ -97,21 +113,19 @@ export default function NftView() {
             </div>
           </div>
 
-          <a
-            href={OPENSEA_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Buy the WolfDex OG Passport on OpenSea (opens in a new tab)"
-            className="wolf-focus-ring mt-5 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-wolf-cyan px-6 py-3 text-sm font-bold uppercase tracking-[0.1em] text-background transition-colors hover:bg-wolf-cyan/90 sm:text-base"
-          >
-            Buy on OpenSea
-            <ArrowUpRight aria-hidden="true" className="size-5" />
-          </a>
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            Opens the official OpenSea listing in a new tab.
-          </p>
+          <NftMintPanel
+            state={state}
+            isLoading={isLoading}
+            isError={isError}
+            isMinting={isMinting}
+            isConnected={wallet.isConnected}
+            address={wallet.address}
+            onMint={mint}
+          />
         </div>
       </div>
+
+      <NftContractPanel />
 
       <div className="mt-12 border-t border-wolf-border/50 pt-8 sm:mt-16 sm:pt-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

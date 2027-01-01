@@ -15,6 +15,13 @@ interface WalletState {
   balance: string;
 }
 
+// Flows that intentionally move the wallet to another chain (e.g. the Base NFT
+// mint) suspend the LitVM sync so chainChanged doesn't bounce the wallet back.
+let chainSyncSuspended = false;
+export function setChainSyncSuspended(suspended: boolean) {
+  chainSyncSuspended = suspended;
+}
+
 export function getWalletProvider(type: WalletType): any {
   const w = window as any;
   const injectedProviders = Array.isArray(w.ethereum?.providers)
@@ -167,7 +174,10 @@ export function useWallet() {
       if (accounts.length === 0) disconnect();
       else setState(s => ({ ...s, address: accounts[0] }));
     };
-    const handleChain = () => { if (state.walletType) connect(state.walletType).catch(() => {}); };
+    const handleChain = () => {
+      if (chainSyncSuspended) return;
+      if (state.walletType) connect(state.walletType).catch(() => {});
+    };
     ethereum.on('accountsChanged', handleAccounts);
     ethereum.on('chainChanged', handleChain);
     return () => {
