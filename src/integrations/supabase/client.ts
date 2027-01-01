@@ -3,16 +3,33 @@ import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
 
+function readEnv(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 function createSupabaseClient() {
-  // Use import.meta.env for client-side (Vite build-time replacement)
-  // Fall back to process.env for SSR (server-side rendering)
-  const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+  // Vite inlines import.meta.env at build time; process.env covers SSR.
+  const serverEnv = typeof process !== "undefined" ? process.env : {};
+  const SUPABASE_URL =
+    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_URL) ||
+    readEnv(import.meta.env.VITE_SUPABASE_URL) ||
+    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_URL) ||
+    readEnv(serverEnv.SUPABASE_URL);
+  const SUPABASE_PUBLISHABLE_KEY =
+    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    readEnv(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) ||
+    readEnv(import.meta.env.VITE_SUPABASE_ANON_KEY) ||
+    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
+    readEnv(serverEnv.SUPABASE_PUBLISHABLE_KEY) ||
+    readEnv(serverEnv.SUPABASE_ANON_KEY);
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
+      ...(!SUPABASE_URL ? ['NEXT_PUBLIC_SUPABASE_URL'] : []),
+      ...(!SUPABASE_PUBLISHABLE_KEY ? ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'] : []),
     ];
     const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
     console.error(`[Supabase] ${message}`);
@@ -38,4 +55,3 @@ export const supabase = new Proxy({} as ReturnType<typeof createSupabaseClient>,
     return Reflect.get(_supabase, prop, receiver);
   },
 });
-

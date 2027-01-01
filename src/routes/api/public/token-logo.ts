@@ -1,7 +1,7 @@
 import { ethers } from "ethers";
 import { createFileRoute } from "@tanstack/react-router";
-import { CONTRACTS, CHAIN_CONFIG } from "@/config/contracts";
-import { LAUNCHPAD_FACTORY_ABI } from "@/config/launchpadAbis";
+import { CONTRACTS } from "@/config/contracts";
+import { factoryAt } from "@/lib/launchpad/chain";
 import { tokenAddressFromMetadataResource } from "@/lib/launchpad/socialLinks";
 import {
   verifyWalletAuthorization,
@@ -58,18 +58,21 @@ async function verifyUploadAuthority(
   signer: string,
   resource: string,
 ) {
-  const provider = new ethers.providers.StaticJsonRpcProvider(CHAIN_CONFIG.rpcUrl, {
-    chainId: CHAIN_CONFIG.chainId,
-    name: CHAIN_CONFIG.chainName,
-  });
-  const ownerContract = new ethers.Contract(CONTRACTS.AGGREGATOR, OWNABLE_ABI, provider);
-  const owner = String(await ownerContract.owner()).toLowerCase();
-  if (purpose === "ecosystem-dapp") return signer.toLowerCase() === owner;
+  const signerLower = signer.toLowerCase();
+  // Use the shared provider pool so a busy or lagging RPC does not reject the upload.
+  const factory = factoryAt();
+  const ownerContract = new ethers.Contract(
+    CONTRACTS.AGGREGATOR,
+    OWNABLE_ABI,
+    factory.provider as ethers.providers.Provider,
+  );
+  const owner = String(await ownerContract.owner().catch(() => "")).toLowerCase();
+  if (purpose === "ecosystem-dapp") return signerLower === owner;
+  if (owner && signerLower === owner) return true;
 
-  const factory = new ethers.Contract(CONTRACTS.LAUNCHPAD_FACTORY, LAUNCHPAD_FACTORY_ABI, provider);
   const tokenInfo = await factory.getTokenInfo(resource);
   const creator = String(tokenInfo.creator ?? tokenInfo[1]).toLowerCase();
-  return signer.toLowerCase() === creator || signer.toLowerCase() === owner;
+  return signerLower === creator;
 }
 
 async function readBoundedBody(request: Request): Promise<ArrayBuffer | null> {
@@ -207,17 +210,25 @@ async function handle(request: Request) {
 
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin.storage.from("token-logos").upload(path, fileBytes, {
+    const bucket = supabaseAdmin.storage.from("token-logos");
+    const { error } = await bucket.upload(path, fileBytes, {
       cacheControl: "31536000",
       contentType: image.contentType,
       upsert: false,
     });
-    if (error)
-      return json(409, {
-        error: "This signed upload has already been used or could not be stored.",
-      });
-    const { data: urlData } = supabaseAdmin.storage.from("token-logos").getPublicUrl(path);
-    return json(201, { path, publicUrl: urlData?.publicUrl || null });
+    let created = true;
+    if (error) {
+      // A client retry of the same signed upload resolves to the same signer + nonce path,
+      // so an object that is already there is a successful upload, not a conflict.
+      const { data: existing } = await bucket.list(safeAddress, { search: nonce, limit: 1 });
+      if (!existing?.length)
+        return json(409, {
+          error: "This signed upload has already been used or could not be stored.",
+        });
+      created = false;
+    }
+    const { data: urlData } = bucket.getPublicUrl(path);
+    return json(created ? 201 : 200, { path, publicUrl: urlData?.publicUrl || null });
   } catch {
     return json(500, { error: "Logo upload failed. Please retry with a new wallet signature." });
   }

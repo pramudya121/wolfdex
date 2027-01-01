@@ -7,6 +7,7 @@ import {
   normalizeLaunchpadSocialLinks,
 } from "@/lib/launchpad/socialLinks";
 import { verifyWalletAuthorization } from "@/lib/walletAuthorization";
+import { resolveSupabaseUrl } from "@/integrations/supabase/serverEnv";
 import type { Json } from "@/integrations/supabase/types";
 
 const MAX_BODY_BYTES = 8_192;
@@ -73,7 +74,7 @@ function safeLogoUrl(value: unknown, creator: string): string | null | undefined
   if (value === null || value === undefined || value === "") return null;
   if (typeof value !== "string" || value.length > 1_024) return undefined;
   try {
-    const base = process.env.SUPABASE_URL;
+    const base = resolveSupabaseUrl();
     if (!base) return undefined;
     const expectedOrigin = new URL(base).origin;
     const parsed = new URL(value);

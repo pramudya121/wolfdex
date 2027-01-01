@@ -6,4 +6,9 @@
 // You can pass additional config via defineConfig({ vite: { ... } }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
-export default defineConfig();
+export default defineConfig({
+  vite: {
+    // The connected Supabase integration injects NEXT_PUBLIC_SUPABASE_* variables.
+    envPrefix: ["VITE_", "NEXT_PUBLIC_"],
+  },
+});
