@@ -42,6 +42,22 @@ const SOCIAL_FIELDS: Array<{
   { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/your-project" },
 ];
 
+/** Retries the post-launch metadata steps so a transient RPC or network blip does not drop the logo. */
+async function retryTransient<T>(task: () => Promise<T>, attempts = 3): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) {
+        await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
 export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => void }) {
   const navigate = useNavigate();
   const { mutate } = useSWRConfig();
@@ -125,8 +141,9 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
         factoryAt(signer).createToken(cleanName, cleanSymbol, { value: fee }),
       );
       if (!receipt) return;
-      transactionHash = receipt.transactionHash;
-      setConfirmedHash(transactionHash);
+      const confirmedTxHash = receipt.transactionHash;
+      transactionHash = confirmedTxHash;
+      setConfirmedHash(confirmedTxHash);
       const created = findTokenCreated(receipt.logs);
       if (!created)
         throw new Error(
@@ -158,14 +175,18 @@ export default function CreateTokenPanel({ onLaunched }: { onLaunched?: () => vo
       }
       if (logoFile && authorization) {
         try {
-          logoUrl = await uploadSignedLogo(logoFile, authorization, "launchpad-metadata");
+          logoUrl = await retryTransient(() =>
+            uploadSignedLogo(logoFile, authorization, "launchpad-metadata"),
+          );
         } catch (uploadError) {
           logoUploadFailed =
             uploadError instanceof Error ? uploadError.message : "Logo upload failed.";
         }
       }
       try {
-        await registerToken(transactionHash, logoUrl, socialLinks, authorization);
+        await retryTransient(() =>
+          registerToken(confirmedTxHash, logoUrl, socialLinks, authorization),
+        );
         void mutate((key) => Array.isArray(key) && key[0] === "launchpad:tokens");
       } catch (registerError) {
         registryUpdateFailed =

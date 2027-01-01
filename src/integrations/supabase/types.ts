@@ -112,6 +112,7 @@ export type Database = {
           decimals: number
           logo_url: string | null
           name: string
+          social_links: Json
           symbol: string
           verified: boolean
         }
@@ -123,6 +124,7 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name: string
+          social_links?: Json
           symbol: string
           verified?: boolean
         }
@@ -133,6 +135,7 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name?: string
+          social_links?: Json
           symbol?: string
           verified?: boolean
         }

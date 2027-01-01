@@ -2,6 +2,10 @@ import { createServerFn } from '@tanstack/react-start';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { Database } from '@/integrations/supabase/types';
+import {
+  resolveSupabasePublishableKey,
+  resolveSupabaseUrl,
+} from '@/integrations/supabase/serverEnv';
 
 /**
  * Lead capture for `.wolf` domain requests.
@@ -34,9 +38,8 @@ export type DomainRequestInput = z.input<typeof requestSchema>;
 export const submitDomainRequest = createServerFn({ method: 'POST' })
   .validator((input: DomainRequestInput) => requestSchema.parse(input))
   .handler(async ({ data }) => {
-    const url = process.env['SUPABASE_URL']!;
-    const key =
-      process.env['SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_ANON_KEY'] || '';
+    const url = resolveSupabaseUrl()!;
+    const key = resolveSupabasePublishableKey() || '';
 
     const supabase = createClient<Database>(url, key, {
       auth: { persistSession: false },
