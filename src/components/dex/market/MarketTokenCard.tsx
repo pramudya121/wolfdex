@@ -81,8 +81,8 @@ export default function MarketTokenCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <Link
-              to="/token/$address"
-              params={{ address: token.address }}
+              to="/swap"
+              search={{ to: token.address }}
               className="font-bold truncate hover:text-wolf-pink transition-colors"
             >
               {token.name}
@@ -138,8 +138,8 @@ export default function MarketTokenCard({
 
       <div className="flex items-center gap-1.5 relative">
         <Link
-          to="/token/$address"
-          params={{ address: token.address }}
+          to="/swap"
+          search={{ to: token.address }}
           className="flex-1 text-center text-xs font-bold py-2 rounded-xl bg-gradient-to-r from-wolf-pink to-wolf-gold text-white hover:opacity-90 transition-opacity"
         >
           Trade
@@ -175,10 +175,10 @@ export default function MarketTokenCard({
             className="hover:text-wolf-gold transition-colors"
           >Explorer</a>
           <Link
-            to="/token/$address"
-            params={{ address: token.address }}
+            to="/swap"
+            search={{ to: token.address }}
             className="hover:text-wolf-pink transition-colors"
-          >Details →</Link>
+          >Swap →</Link>
         </div>
       </div>
     </motion.div>
