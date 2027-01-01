@@ -1,7 +1,7 @@
 import { ethers } from "ethers";
 import { createFileRoute } from "@tanstack/react-router";
-import { CHAIN_CONFIG } from "@/config/contracts";
-import { BONDING_CURVE_ABI } from "@/config/launchpadAbis";
+import { CHAIN_CONFIG, CONTRACTS } from "@/config/contracts";
+import { BONDING_CURVE_ABI, LAUNCHPAD_FACTORY_ABI } from "@/config/launchpadAbis";
 import { factoryAt } from "@/lib/launchpad/chain";
 import { getReadProvider } from "@/lib/rpc";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -21,6 +21,7 @@ const MAX_BATCH_TXS = 20;
 const SECONDS_PER_DAY = 86_400;
 const db = supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
 const curveInterface = new ethers.utils.Interface(BONDING_CURVE_ABI);
+const factoryInterface = new ethers.utils.Interface(LAUNCHPAD_FACTORY_ABI);
 const BOUGHT_TOPIC = curveInterface.getEventTopic("Bought").toLowerCase();
 const SOLD_TOPIC = curveInterface.getEventTopic("Sold").toLowerCase();
 
@@ -98,21 +99,89 @@ async function readBody(request: Request) {
   return text.length <= MAX_BODY_BYTES ? text : null;
 }
 
+function normalizeCurve(value: unknown): string | null {
+  const curve = typeof value === "string" ? value : "";
+  if (!ethers.utils.isAddress(curve) || curve === ethers.constants.AddressZero) return null;
+  return ethers.utils.getAddress(curve);
+}
+
+/**
+ * Server runtimes that cannot reach the chain through ethers (edge/serverless
+ * builds drop the Node http transport) still have global fetch, so read the
+ * factory directly over JSON-RPC before giving up.
+ */
+async function readCurveOverRpc(token: string): Promise<string | null> {
+  try {
+    const response = await fetch(CHAIN_CONFIG.rpcUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "eth_call",
+        params: [
+          {
+            to: CONTRACTS.LAUNCHPAD_FACTORY,
+            data: factoryInterface.encodeFunctionData("getTokenInfo", [token]),
+          },
+          "latest",
+        ],
+      }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { result?: unknown };
+    if (typeof payload.result !== "string" || payload.result.length <= 2) return null;
+    const decoded = factoryInterface.decodeFunctionResult("getTokenInfo", payload.result);
+    return normalizeCurve(decoded.curve ?? decoded[0]);
+  } catch {
+    return null;
+  }
+}
+
 async function getCurveForToken(token: string) {
   const cacheKey = token.toLowerCase();
   const cached = curveByTokenCache.get(cacheKey);
   if (cached) return cached;
 
-  const info = await factoryAt().getTokenInfo(token);
-  const curve = String(info.curve ?? info[0] ?? "");
-  if (!ethers.utils.isAddress(curve) || curve === ethers.constants.AddressZero) return null;
-  const checksum = ethers.utils.getAddress(curve);
-  curveByTokenCache.set(cacheKey, checksum);
+  let curve = await readCurveOverRpc(token);
+  if (!curve) {
+    try {
+      const info = await factoryAt().getTokenInfo(token);
+      curve = normalizeCurve(info.curve ?? info[0]);
+    } catch {
+      curve = null;
+    }
+  }
+  if (!curve) return null;
+
+  curveByTokenCache.set(cacheKey, curve);
   if (curveByTokenCache.size > 500) {
     const oldest = curveByTokenCache.keys().next().value;
     if (oldest) curveByTokenCache.delete(oldest);
   }
-  return checksum;
+  return curve;
+}
+
+/** Falls back to previously indexed trades when the chain lookup is unavailable. */
+async function resolveCurveForToken(token: string): Promise<string | null> {
+  const fromChain = await getCurveForToken(token);
+  if (fromChain) return fromChain;
+  try {
+    const { data } = await db
+      .from("launchpad_curve_trades")
+      .select("curve_address")
+      .eq("chain_id", CHAIN_ID)
+      .eq("token_address", token.toLowerCase())
+      .order("block_number", { ascending: false })
+      .limit(1);
+    const row = Array.isArray(data)
+      ? (data[0] as { curve_address?: unknown } | undefined)
+      : undefined;
+    return normalizeCurve(row?.curve_address);
+  } catch {
+    return null;
+  }
 }
 
 function parseCurveLogToRow(
@@ -254,15 +323,19 @@ async function readTrades(request: Request) {
     ? Math.min(Math.max(Math.trunc(rawLimit), 1), MAX_LIMIT)
     : DEFAULT_LIMIT;
   try {
-    const curve = await getCurveForToken(ethers.utils.getAddress(token));
-    if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
+    const normalizedToken = ethers.utils.getAddress(token);
+    const curve = await resolveCurveForToken(normalizedToken);
     // The indexed history must outlive browser state, so fold in the newest explorer page before reading.
-    await refreshNewestTradesFromExplorer(token, curve).catch(() => undefined);
+    if (curve) await refreshNewestTradesFromExplorer(normalizedToken, curve).catch(() => undefined);
+    // Reverse trades by token as well, so a missing chain lookup cannot blank stored history.
     const { data, error, count } = await db
       .from("launchpad_curve_trades")
       .select(PUBLIC_TRADE_COLUMNS, { count: "exact" })
       .eq("chain_id", CHAIN_ID)
-      .eq("curve_address", curve.toLowerCase())
+      .eq(
+        curve ? "curve_address" : "token_address",
+        curve ? curve.toLowerCase() : normalizedToken.toLowerCase(),
+      )
       .order("block_number", { ascending: false })
       .order("log_index", { ascending: false })
       .range(offset, offset + limit - 1);
@@ -471,7 +544,7 @@ async function indexTransaction(request: Request) {
 
   try {
     const token = ethers.utils.getAddress(body.token);
-    const curve = await getCurveForToken(token);
+    const curve = await resolveCurveForToken(token);
     if (!curve) return json(404, { error: "Token is not registered with the launchpad factory." });
 
     if (body.sync === true) {
