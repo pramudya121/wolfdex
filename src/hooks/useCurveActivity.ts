@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ethers } from "ethers";
 import useSWR, { useSWRConfig } from "swr";
 import { CHAIN_CONFIG } from "@/config/contracts";
@@ -323,15 +323,26 @@ export const useCurveActivity = (curve?: string | null, token?: string | null) =
     };
   }, [curve, refreshCachedTrades]);
 
+  // Writing an undefined snapshot for an unloaded key makes SWR drop the
+  // in-flight activity response, so live sync only runs once activity exists.
+  const activityRef = useRef<CurveActivity | undefined>(activity.data);
+  activityRef.current = activity.data;
+  const activityMutateRef = useRef(activity.mutate);
+  activityMutateRef.current = activity.mutate;
+
   useSWR(
     curve && token ? ["launchpad:curve-live", normalized(curve), normalized(token)] : null,
     async () => {
-      await mutate<CurveActivity>(
-        activityKey(curve as string, token as string),
-        (current) =>
-          current ? syncCurveTrades(current, curve as string, token as string) : current,
-        { revalidate: false },
-      );
+      const current = activityRef.current;
+      if (!current) return Date.now();
+      try {
+        const next = await syncCurveTrades(current, curve as string, token as string);
+        if (next !== current) {
+          await activityMutateRef.current(next, { revalidate: false });
+        }
+      } catch {
+        // Keep the last good snapshot; the next tick retries.
+      }
       return Date.now();
     },
     { refreshInterval: LIVE_TRADE_REFRESH_MS, revalidateOnFocus: false },

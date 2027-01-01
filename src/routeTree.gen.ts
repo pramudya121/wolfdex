@@ -31,7 +31,6 @@ import { Route as DomainNameRouteImport } from './routes/domain.$name'
 import { Route as LaunchpadAddressRouteImport } from './routes/launchpad_.$address'
 import { Route as LaunchpadControlsRouteImport } from './routes/launchpad_.controls'
 import { Route as LaunchpadCreateRouteImport } from './routes/launchpad_.create'
-import { Route as TokenAddressRouteImport } from './routes/token.$address'
 import { Route as ApiPublicLaunchpadCommentsRouteImport } from './routes/api/public/launchpad-comments'
 import { Route as ApiPublicLaunchpadTokenRouteImport } from './routes/api/public/launchpad-token'
 import { Route as ApiPublicLaunchpadTradesRouteImport } from './routes/api/public/launchpad-trades'
@@ -150,11 +149,6 @@ const LaunchpadCreateRoute = LaunchpadCreateRouteImport.update({
   path: '/launchpad/create',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TokenAddressRoute = TokenAddressRouteImport.update({
-  id: '/token/$address',
-  path: '/token/$address',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublicLaunchpadCommentsRoute =
   ApiPublicLaunchpadCommentsRouteImport.update({
     id: '/api/public/launchpad-comments',
@@ -217,7 +211,6 @@ export interface FileRoutesByFullPath {
   '/launchpad/$address': typeof LaunchpadAddressRoute
   '/launchpad/controls': typeof LaunchpadControlsRoute
   '/launchpad/create': typeof LaunchpadCreateRoute
-  '/token/$address': typeof TokenAddressRoute
   '/api/public/launchpad-comments': typeof ApiPublicLaunchpadCommentsRoute
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
@@ -249,7 +242,6 @@ export interface FileRoutesByTo {
   '/launchpad/$address': typeof LaunchpadAddressRoute
   '/launchpad/controls': typeof LaunchpadControlsRoute
   '/launchpad/create': typeof LaunchpadCreateRoute
-  '/token/$address': typeof TokenAddressRoute
   '/api/public/launchpad-comments': typeof ApiPublicLaunchpadCommentsRoute
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
@@ -282,7 +274,6 @@ export interface FileRoutesById {
   '/launchpad_/$address': typeof LaunchpadAddressRoute
   '/launchpad_/controls': typeof LaunchpadControlsRoute
   '/launchpad_/create': typeof LaunchpadCreateRoute
-  '/token/$address': typeof TokenAddressRoute
   '/api/public/launchpad-comments': typeof ApiPublicLaunchpadCommentsRoute
   '/api/public/launchpad-token': typeof ApiPublicLaunchpadTokenRoute
   '/api/public/launchpad-trades': typeof ApiPublicLaunchpadTradesRoute
@@ -316,7 +307,6 @@ export interface FileRouteTypes {
     | '/launchpad/$address'
     | '/launchpad/controls'
     | '/launchpad/create'
-    | '/token/$address'
     | '/api/public/launchpad-comments'
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
@@ -348,7 +338,6 @@ export interface FileRouteTypes {
     | '/launchpad/$address'
     | '/launchpad/controls'
     | '/launchpad/create'
-    | '/token/$address'
     | '/api/public/launchpad-comments'
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
@@ -380,7 +369,6 @@ export interface FileRouteTypes {
     | '/launchpad_/$address'
     | '/launchpad_/controls'
     | '/launchpad_/create'
-    | '/token/$address'
     | '/api/public/launchpad-comments'
     | '/api/public/launchpad-token'
     | '/api/public/launchpad-trades'
@@ -412,7 +400,6 @@ export interface RootRouteChildren {
   LaunchpadAddressRoute: typeof LaunchpadAddressRoute
   LaunchpadControlsRoute: typeof LaunchpadControlsRoute
   LaunchpadCreateRoute: typeof LaunchpadCreateRoute
-  TokenAddressRoute: typeof TokenAddressRoute
   ApiPublicLaunchpadCommentsRoute: typeof ApiPublicLaunchpadCommentsRoute
   ApiPublicLaunchpadTokenRoute: typeof ApiPublicLaunchpadTokenRoute
   ApiPublicLaunchpadTradesRoute: typeof ApiPublicLaunchpadTradesRoute
@@ -578,13 +565,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LaunchpadCreateRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/token/$address': {
-      id: '/token/$address'
-      path: '/token/$address'
-      fullPath: '/token/$address'
-      preLoaderRoute: typeof TokenAddressRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/launchpad-comments': {
       id: '/api/public/launchpad-comments'
       path: '/api/public/launchpad-comments'
@@ -670,7 +650,6 @@ const rootRouteChildren: RootRouteChildren = {
   LaunchpadAddressRoute: LaunchpadAddressRoute,
   LaunchpadControlsRoute: LaunchpadControlsRoute,
   LaunchpadCreateRoute: LaunchpadCreateRoute,
-  TokenAddressRoute: TokenAddressRoute,
   ApiPublicLaunchpadCommentsRoute: ApiPublicLaunchpadCommentsRoute,
   ApiPublicLaunchpadTokenRoute: ApiPublicLaunchpadTokenRoute,
   ApiPublicLaunchpadTradesRoute: ApiPublicLaunchpadTradesRoute,

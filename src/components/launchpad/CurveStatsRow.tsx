@@ -27,9 +27,11 @@ interface Tile {
 export default function CurveStatsRow({
   detail,
   activity,
+  holderCount,
 }: {
   detail: CurveDetail;
   activity: CurveActivity | undefined;
+  holderCount?: number;
 }) {
   const usdPerNative = useNativeUsdPrice();
   const since = nowSeconds() - DAY_SECONDS;
@@ -40,14 +42,6 @@ export default function CurveStatsRow({
     ? changePercentSince(activity!.trades, detail.priceWei, since)
     : null;
   const volume24h = hasFullDay ? volumeWei(tradesSince(activity!.trades, since)) : null;
-  const holderSnapshotHint = !activity
-    ? "Loading snapshot"
-    : activity.partial
-      ? "Holder snapshot loading"
-      : activity.windowSeconds < DAY_SECONDS
-        ? `Recent ${Math.max(1, Math.floor(activity.windowSeconds / 3_600))}h snapshot`
-        : "Recent 24h sample";
-
   const tiles: Tile[] = [
     {
       label: "Market cap",
@@ -73,8 +67,8 @@ export default function CurveStatsRow({
     },
     {
       label: "Known holders",
-      value: activity && !activity.partial ? String(activity.holders.length) : "—",
-      hint: holderSnapshotHint,
+      value: holderCount === undefined ? "—" : String(holderCount),
+      hint: holderCount === undefined ? "Holder snapshot loading" : "Top holders snapshot",
     },
   ];
 

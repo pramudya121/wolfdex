@@ -113,8 +113,8 @@ export default function CurveHeader({
         </a>
         {detail.graduated && (
           <Link
-            to="/token/$address"
-            params={{ address: detail.token }}
+            to="/swap"
+            search={{ to: detail.token }}
             className={secondaryButtonClass}
           >
             Trade on AMM
