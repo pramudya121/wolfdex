@@ -29,7 +29,6 @@ export const Route = createFileRoute("/airdrop")({
         content:
           "Five daily on-chain tasks. Stack points toward the WOLFDEX airdrop, and watch your OG Passport earn NFT points every day.",
       },
-      { name: "robots", content: "noindex,nofollow" },
     ],
   }),
   component: AirdropPage,

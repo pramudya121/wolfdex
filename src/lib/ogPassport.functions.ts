@@ -134,7 +134,7 @@ async function verifyOgPassportMint(wallet: string, txHash: string): Promise<Min
 }
 
 export const getOgPassportStatus = createServerFn({ method: "GET" })
-  .inputValidator((input: { wallet?: string | null; verifyOnchain?: boolean } | undefined) => ({
+  .validator((input: { wallet?: string | null; verifyOnchain?: boolean } | undefined) => ({
     wallet: input?.wallet ? walletSchema.parse(input.wallet) : null,
     verifyOnchain: Boolean(input?.verifyOnchain),
   }))
@@ -210,7 +210,7 @@ export const getOgPassportStatus = createServerFn({ method: "GET" })
   });
 
 export const recordOgPassportMint = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => recordOgPassportMintInputSchema.parse(input))
+  .validator((input: unknown) => recordOgPassportMintInputSchema.parse(input))
   .handler(async ({ data }): Promise<OgPassportRecordResult> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     if (!isSameOriginRequest(getRequest())) {

@@ -31,6 +31,7 @@ import { useAirdropTasks } from "@/hooks/useAirdropTasks";
 import { useAirdropLeaderboard } from "@/hooks/useAirdropLeaderboard";
 import { useAirdropEligibility } from "@/hooks/useAirdropEligibility";
 import { useAirdropRealtime } from "@/hooks/useAirdropRealtime";
+import { useOgPassportStatus } from "@/hooks/useOgPassportStatus";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { AirdropActivity } from "./airdrop/AirdropActivity";
 import { AirdropLeaderboard } from "./airdrop/AirdropLeaderboard";
@@ -82,11 +83,13 @@ export default function AirdropView({ activeTab, onTabChange }: AirdropViewProps
     wallet.address,
     Boolean(wallet.address && leaderboard.board && !leaderboard.unavailable),
   );
+  const ogStatus = useOgPassportStatus(wallet.address, Boolean(wallet.address));
   const countdown = useUtcMidnightCountdown();
   const { live } = useAirdropRealtime();
   const serverMe = leaderboard.board?.me ?? null;
-  const myMultiplier = leaderboard.board?.myMultiplier ?? 1;
-  const isOgHolder = myMultiplier > 1;
+  const boardMultiplier = leaderboard.board?.myMultiplier ?? 1;
+  const myMultiplier = Math.max(boardMultiplier, ogStatus.isHolder ? ogStatus.multiplier : 1);
+  const isOgHolder = myMultiplier > 1 || ogStatus.isHolder;
 
   // Only server-verified on-chain claims count.
   const todayClaimsByTask = useMemo(() => {
@@ -439,7 +442,7 @@ export default function AirdropView({ activeTab, onTabChange }: AirdropViewProps
             />
           ) : null}
 
-          <AirdropRules holderCount={leaderboard.board?.stats.holders ?? 0} />
+          <AirdropRules holderCount={leaderboard.board?.stats.holders ?? ogStatus.holderCount} />
         </TabsContent>
 
         <TabsContent value="leaderboard" className="mt-8 focus-visible:outline-none">
