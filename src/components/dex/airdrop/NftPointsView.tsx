@@ -29,6 +29,7 @@ import type {
 import { openWalletModal } from "@/lib/openWallet";
 import { cn } from "@/lib/utils";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
+import { NftPointsDailyChart } from "./NftPointsDailyChart";
 import { WalletAvatar, shortAddress } from "./WalletAvatar";
 
 type NftBoard = Extract<NftPointsResult, { status: "ok" }>;
@@ -161,6 +162,7 @@ function HolderBoard({ board, live, refreshing, onRefresh }: HolderBoardProps) {
         onRefresh={onRefresh}
       />
       <StatsStrip stats={board.stats} />
+      <NftPointsDailyChart me={board.me} today={board.today} />
       <BoardList
         entries={board.entries}
         me={board.me}
