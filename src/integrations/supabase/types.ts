@@ -10,97 +10,140 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
-      aggregator_routers: {
+      airdrop_completions: {
         Row: {
-          address: string
           created_at: string
-          label: string
+          day: string
+          points: number
+          task_key: string
+          tx_hash: string
+          wallet: string
         }
         ComputedFields: never
         Insert: {
-          address: string
           created_at?: string
-          label?: string
+          day: string
+          points: number
+          task_key: string
+          tx_hash: string
+          wallet: string
         }
         Update: {
-          address?: string
           created_at?: string
-          label?: string
+          day?: string
+          points?: number
+          task_key?: string
+          tx_hash?: string
+          wallet?: string
         }
         Relationships: []
       }
-      domain_requests: {
+      launchpad_curve_trades: {
         Row: {
+          account_address: string
+          block_hash: string
+          block_number: number
+          block_timestamp: number
+          chain_id: number
           created_at: string
-          domain_name: string
-          email: string
-          id: string
-          message: string | null
-          status: string
-          updated_at: string
-          wallet_address: string | null
+          curve_address: string
+          eth_refunded_wei: number
+          eth_wei: number
+          log_index: number
+          price_wei: number
+          side: string
+          token_address: string
+          token_amount: number
+          transaction_hash: string
         }
         ComputedFields: never
         Insert: {
+          account_address: string
+          block_hash: string
+          block_number: number
+          block_timestamp: number
+          chain_id: number
           created_at?: string
-          domain_name: string
-          email: string
-          id?: string
-          message?: string | null
-          status?: string
-          updated_at?: string
-          wallet_address?: string | null
+          curve_address: string
+          eth_refunded_wei?: number
+          eth_wei: number
+          log_index: number
+          price_wei: number
+          side: string
+          token_address: string
+          token_amount: number
+          transaction_hash: string
         }
         Update: {
+          account_address?: string
+          block_hash?: string
+          block_number?: number
+          block_timestamp?: number
+          chain_id?: number
           created_at?: string
-          domain_name?: string
-          email?: string
-          id?: string
-          message?: string | null
-          status?: string
-          updated_at?: string
-          wallet_address?: string | null
+          curve_address?: string
+          eth_refunded_wei?: number
+          eth_wei?: number
+          log_index?: number
+          price_wei?: number
+          side?: string
+          token_address?: string
+          token_amount?: number
+          transaction_hash?: string
         }
         Relationships: []
       }
-      ecosystem_dapps: {
+      launchpad_indexer_state: {
         Row: {
-          category: string
-          created_at: string
-          description: string | null
-          id: string
-          logo_url: string | null
-          name: string
-          sort_order: number
+          chain_id: number
+          cursor_block: number
+          cursor_hash: string
           updated_at: string
-          url: string
         }
         ComputedFields: never
         Insert: {
-          category?: string
-          created_at?: string
-          description?: string | null
-          id?: string
-          logo_url?: string | null
-          name: string
-          sort_order?: number
+          chain_id: number
+          cursor_block: number
+          cursor_hash: string
           updated_at?: string
-          url: string
         }
         Update: {
-          category?: string
-          created_at?: string
-          description?: string | null
-          id?: string
-          logo_url?: string | null
-          name?: string
-          sort_order?: number
+          chain_id?: number
+          cursor_block?: number
+          cursor_hash?: string
           updated_at?: string
-          url?: string
+        }
+        Relationships: []
+      }
+      launchpad_token_comments: {
+        Row: {
+          author_address: string
+          body: string
+          chain_id: number
+          created_at: string
+          id: string
+          token_address: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_address: string
+          body: string
+          chain_id: number
+          created_at?: string
+          id?: string
+          token_address: string
+        }
+        Update: {
+          author_address?: string
+          body?: string
+          chain_id?: number
+          created_at?: string
+          id?: string
+          token_address?: string
         }
         Relationships: []
       }
@@ -112,7 +155,7 @@ export type Database = {
           decimals: number
           logo_url: string | null
           name: string
-          social_links: Json
+          social_links: NonNullable<Json>
           symbol: string
           verified: boolean
         }
@@ -124,7 +167,7 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name: string
-          social_links?: Json
+          social_links?: NonNullable<Json>
           symbol: string
           verified?: boolean
         }
@@ -135,43 +178,121 @@ export type Database = {
           decimals?: number
           logo_url?: string | null
           name?: string
-          social_links?: Json
+          social_links?: NonNullable<Json>
           symbol?: string
           verified?: boolean
         }
         Relationships: []
       }
-      market_metrics: {
+      launchpad_watchlists: {
         Row: {
-          change_24h: number
-          liquidity: number
-          liquidity_usd: number
-          pair_address: string | null
-          price: number
-          price_usd: number
+          created_at: string
           token_address: string
+          wallet_address: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          token_address: string
+          wallet_address: string
+        }
+        Update: {
+          created_at?: string
+          token_address?: string
+          wallet_address?: string
+        }
+        Relationships: []
+      }
+      pair_swap_events: {
+        Row: {
+          block_hash: string
+          block_number: number
+          block_timestamp: number
+          chain_id: number
+          created_at: string
+          data: string
+          log_index: number
+          pair_address: string
+          topics: NonNullable<Json>
+          transaction_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          block_hash: string
+          block_number: number
+          block_timestamp: number
+          chain_id: number
+          created_at?: string
+          data: string
+          log_index: number
+          pair_address: string
+          topics: NonNullable<Json>
+          transaction_hash: string
+        }
+        Update: {
+          block_hash?: string
+          block_number?: number
+          block_timestamp?: number
+          chain_id?: number
+          created_at?: string
+          data?: string
+          log_index?: number
+          pair_address?: string
+          topics?: NonNullable<Json>
+          transaction_hash?: string
+        }
+        Relationships: []
+      }
+      pair_swap_indexer_state: {
+        Row: {
+          chain_id: number
+          history_complete: boolean
+          next_page_params: Json | null
+          pair_address: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
-          change_24h?: number
-          liquidity?: number
-          liquidity_usd?: number
-          pair_address?: string | null
-          price?: number
-          price_usd?: number
-          token_address: string
+          chain_id: number
+          history_complete?: boolean
+          next_page_params?: Json | null
+          pair_address: string
           updated_at?: string
         }
         Update: {
-          change_24h?: number
-          liquidity?: number
-          liquidity_usd?: number
-          pair_address?: string | null
-          price?: number
-          price_usd?: number
-          token_address?: string
+          chain_id?: number
+          history_complete?: boolean
+          next_page_params?: Json | null
+          pair_address?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      token_holder_snapshots: {
+        Row: {
+          balance_raw: number
+          chain_id: number
+          fetched_at: string
+          holder_address: string
+          rank: number
+          token_address: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance_raw: number
+          chain_id: number
+          fetched_at?: string
+          holder_address: string
+          rank: number
+          token_address: string
+        }
+        Update: {
+          balance_raw?: number
+          chain_id?: number
+          fetched_at?: string
+          holder_address?: string
+          rank?: number
+          token_address?: string
         }
         Relationships: []
       }
@@ -180,7 +301,57 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      airdrop_leaderboard: {
+        Args: { p_limit?: number; p_wallet?: string }
+        Returns: {
+          active_days: number
+          last_claim_at: string
+          participants: number
+          points_ahead: number
+          rank_position: number
+          streak_days: number
+          today_points: number
+          total_points: number
+          wallet: string
+        }[]
+      }
+      airdrop_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          claims_today: number
+          participants: number
+          total_claims: number
+          total_points: number
+        }[]
+      }
+      get_launchpad_candles: {
+        Args: {
+          p_chain_id: number
+          p_interval_seconds?: number
+          p_token: string
+        }
+        Returns: {
+          bucket: number
+          close: number
+          high: number
+          low: number
+          open: number
+          trades: number
+          volume_eth: number
+        }[]
+      }
+      get_launchpad_trade_stats_24h: {
+        Args: { p_chain_id: number; p_tokens?: string[] }
+        Returns: {
+          curve_address: string
+          first_price_24h_wei: number
+          last_price_24h_wei: number
+          last_trade_at: number
+          token_address: string
+          trades_24h: number
+          volume_24h_wei: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
