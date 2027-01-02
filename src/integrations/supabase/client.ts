@@ -2,41 +2,30 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
-
-function readEnv(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
+import { resolveSupabaseClientConfig, type SupabaseEnvSource } from './env';
 
 function createSupabaseClient() {
-  // Vite inlines import.meta.env at build time; process.env covers SSR.
-  const serverEnv = typeof process !== "undefined" ? process.env : {};
-  const SUPABASE_URL =
-    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_URL) ||
-    readEnv(import.meta.env.VITE_SUPABASE_URL) ||
-    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_URL) ||
-    readEnv(serverEnv.SUPABASE_URL);
-  const SUPABASE_PUBLISHABLE_KEY =
-    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
-    readEnv(import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
-    readEnv(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) ||
-    readEnv(import.meta.env.VITE_SUPABASE_ANON_KEY) ||
-    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
-    readEnv(serverEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY) ||
-    readEnv(serverEnv.SUPABASE_PUBLISHABLE_KEY) ||
-    readEnv(serverEnv.SUPABASE_ANON_KEY);
+  // Vite inlines import.meta.env at build time; process.env covers SSR runtime overrides.
+  const runtimeEnv: SupabaseEnvSource | undefined =
+    typeof process !== "undefined" ? process.env : undefined;
+  const buildEnv: SupabaseEnvSource = {
+    NEXT_PUBLIC_SUPABASE_URL: import.meta.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: import.meta.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    VITE_SUPABASE_ANON_KEY: import.meta.env.VITE_SUPABASE_ANON_KEY,
+  };
+  const resolved = resolveSupabaseClientConfig(buildEnv, runtimeEnv);
 
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const missing = [
-      ...(!SUPABASE_URL ? ['NEXT_PUBLIC_SUPABASE_URL'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'] : []),
-    ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
+  if (!resolved) {
+    const message =
+      'Missing paired Supabase environment variables: provide matching URL and publishable key under NEXT_PUBLIC_SUPABASE_*, SUPABASE_*, or VITE_SUPABASE_*.';
     console.error(`[Supabase] ${message}`);
     throw new Error(message);
   }
 
-  return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  return createClient<Database>(resolved.url, resolved.publishableKey, {
     auth: {
       storage: brokeredPreviewStorage(),
       persistSession: true,
