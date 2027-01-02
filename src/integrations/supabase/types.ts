@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      aggregator_routers: {
+        Row: {
+          address: string
+          created_at: string
+          label: string
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          created_at?: string
+          label?: string
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          label?: string
+        }
+        Relationships: []
+      }
       airdrop_completions: {
         Row: {
           created_at: string
@@ -70,6 +89,77 @@ export type Database = {
           points?: number | null
           task_key?: string | null
           wallet?: string
+        }
+        Relationships: []
+      }
+      domain_requests: {
+        Row: {
+          created_at: string
+          domain_name: string
+          email: string
+          id: string
+          message: string | null
+          status: string
+          updated_at: string
+          wallet_address: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          domain_name: string
+          email: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+          wallet_address?: string | null
+        }
+        Update: {
+          created_at?: string
+          domain_name?: string
+          email?: string
+          id?: string
+          message?: string | null
+          status?: string
+          updated_at?: string
+          wallet_address?: string | null
+        }
+        Relationships: []
+      }
+      ecosystem_dapps: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          logo_url: string | null
+          name: string
+          sort_order: number
+          updated_at: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          logo_url?: string | null
+          name: string
+          sort_order?: number
+          updated_at?: string
+          url: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          logo_url?: string | null
+          name?: string
+          sort_order?: number
+          updated_at?: string
+          url?: string
         }
         Relationships: []
       }
@@ -234,6 +324,40 @@ export type Database = {
         }
         Relationships: []
       }
+      market_metrics: {
+        Row: {
+          change_24h: number
+          liquidity: number
+          liquidity_usd: number
+          pair_address: string | null
+          price: number
+          price_usd: number
+          token_address: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          change_24h?: number
+          liquidity?: number
+          liquidity_usd?: number
+          pair_address?: string | null
+          price?: number
+          price_usd?: number
+          token_address: string
+          updated_at?: string
+        }
+        Update: {
+          change_24h?: number
+          liquidity?: number
+          liquidity_usd?: number
+          pair_address?: string | null
+          price?: number
+          price_usd?: number
+          token_address?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       og_passport_holders: {
         Row: {
           created_at: string
@@ -259,6 +383,28 @@ export type Database = {
           source?: string
           tx_hash?: string | null
           wallet?: string
+        }
+        Relationships: []
+      }
+      page_visibility: {
+        Row: {
+          is_hidden: boolean
+          page_key: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          is_hidden?: boolean
+          page_key: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          is_hidden?: boolean
+          page_key?: string
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -385,29 +531,6 @@ export type Database = {
           total_points: number
         }[]
       }
-      nft_points_leaderboard: {
-        Args: { p_limit?: number; p_wallet?: string }
-        Returns: {
-          days_held: number
-          holder_since: string
-          nfts: number
-          participants: number
-          points_ahead: number
-          points_per_day: number
-          rank_position: number
-          total_points: number
-          wallet: string
-        }[]
-      }
-      nft_points_stats: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          holders: number
-          points_per_day: number
-          total_nfts: number
-          total_points: number
-        }[]
-      }
       get_launchpad_candles: {
         Args: {
           p_chain_id: number
@@ -434,6 +557,29 @@ export type Database = {
           token_address: string
           trades_24h: number
           volume_24h_wei: number
+        }[]
+      }
+      nft_points_leaderboard: {
+        Args: { p_limit?: number; p_wallet?: string }
+        Returns: {
+          days_held: number
+          holder_since: string
+          nfts: number
+          participants: number
+          points_ahead: number
+          points_per_day: number
+          rank_position: number
+          total_points: number
+          wallet: string
+        }[]
+      }
+      nft_points_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          holders: number
+          points_per_day: number
+          total_nfts: number
+          total_points: number
         }[]
       }
     }

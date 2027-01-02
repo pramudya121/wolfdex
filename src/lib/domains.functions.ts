@@ -38,8 +38,11 @@ export type DomainRequestInput = z.input<typeof requestSchema>;
 export const submitDomainRequest = createServerFn({ method: 'POST' })
   .validator((input: DomainRequestInput) => requestSchema.parse(input))
   .handler(async ({ data }) => {
-    const url = resolveSupabaseUrl()!;
-    const key = resolveSupabasePublishableKey() || '';
+    const url = resolveSupabaseUrl();
+    const key = resolveSupabasePublishableKey();
+    if (!url || !key) {
+      throw new Error('Supabase environment is not configured.');
+    }
 
     const supabase = createClient<Database>(url, key, {
       auth: { persistSession: false },
