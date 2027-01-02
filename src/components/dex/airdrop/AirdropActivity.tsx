@@ -3,6 +3,7 @@ import {
   AIRDROP_DAILY_POINTS,
   AIRDROP_TASKS,
   explorerTxUrl,
+  formatAirdropPoints,
   type AirdropTaskKey,
 } from "@/lib/airdrop";
 import type { AirdropClaimProof, AirdropDaySummary } from "@/lib/airdrop.functions";
@@ -12,6 +13,7 @@ interface AirdropActivityProps {
   today: string;
   recentDays: AirdropDaySummary[];
   recentClaims: AirdropClaimProof[];
+  dailyMaxPoints?: number;
 }
 
 const TASK_LABELS: Record<AirdropTaskKey, string> = Object.fromEntries(
@@ -40,7 +42,12 @@ function formatClaimTimestamp(iso: string): string {
   });
 }
 
-export function AirdropActivity({ today, recentDays, recentClaims }: AirdropActivityProps) {
+export function AirdropActivity({
+  today,
+  recentDays,
+  recentClaims,
+  dailyMaxPoints = AIRDROP_DAILY_POINTS,
+}: AirdropActivityProps) {
   const last7Days = recentDays.slice(-7);
   if (last7Days.length === 0) return null;
 
@@ -54,13 +61,15 @@ export function AirdropActivity({ today, recentDays, recentClaims }: AirdropActi
           >
             Last 7 days (UTC)
           </h2>
-          <span className="text-xs text-muted-foreground">Max {AIRDROP_DAILY_POINTS} pts/day</span>
+          <span className="text-xs text-muted-foreground">
+            Max {formatAirdropPoints(dailyMaxPoints)} pts/day
+          </span>
         </div>
 
         <ol className="mt-5 grid grid-cols-7 gap-2" aria-label="Last 7 UTC days activity">
           {last7Days.map((summary) => {
             const isToday = summary.day === today;
-            const complete = summary.points >= AIRDROP_DAILY_POINTS;
+            const complete = summary.points >= dailyMaxPoints;
             const active = summary.points > 0;
             return (
               <li key={summary.day} className="flex flex-col items-center gap-1.5">
@@ -68,7 +77,7 @@ export function AirdropActivity({ today, recentDays, recentClaims }: AirdropActi
                   {shortDayLabel(summary.day)}
                 </span>
                 <div
-                  title={`${summary.day}: ${summary.points} pts (${summary.tasksCompleted}/${AIRDROP_TASKS.length} tasks)`}
+                  title={`${summary.day}: ${formatAirdropPoints(summary.points)} pts (${summary.tasksCompleted}/${AIRDROP_TASKS.length} tasks)`}
                   className={`flex aspect-square w-full max-w-11 flex-col items-center justify-center rounded-xl border text-xs font-bold tabular-nums transition-colors ${
                     complete
                       ? "border-wolf-gold/60 bg-wolf-gold/15 text-wolf-gold"
@@ -77,7 +86,7 @@ export function AirdropActivity({ today, recentDays, recentClaims }: AirdropActi
                         : "border-wolf-border/40 bg-wolf-surface/40 text-muted-foreground"
                   } ${isToday ? "ring-2 ring-wolf-pink/50" : ""}`}
                 >
-                  <span>{active ? summary.points : "0"}</span>
+                  <span>{active ? formatAirdropPoints(summary.points) : "0"}</span>
                 </div>
                 <span className="text-[10px] tabular-nums text-muted-foreground">
                   {dayNumber(summary.day)}
@@ -119,7 +128,7 @@ export function AirdropActivity({ today, recentDays, recentClaims }: AirdropActi
                     {TASK_LABELS[claim.taskKey]}
                   </span>
                   <span className="rounded-md border border-wolf-gold/30 bg-wolf-gold/10 px-1.5 py-0.5 text-[11px] font-bold text-wolf-gold">
-                    +{claim.points}
+                    +{formatAirdropPoints(claim.points)}
                   </span>
                 </div>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">

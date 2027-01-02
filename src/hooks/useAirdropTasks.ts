@@ -6,7 +6,7 @@ import { AIRDROP_CLAIM_RESOURCE, claimAirdropTask } from "@/lib/airdrop.function
 import { createWalletAuthorization, type WalletAuthorization } from "@/lib/walletAuthorization";
 import { AIRDROP_LEADERBOARD_KEY } from "@/hooks/useAirdropLeaderboard";
 import { AIRDROP_ELIGIBILITY_KEY } from "@/hooks/useAirdropEligibility";
-import { airdropPointsFor, type AirdropTaskKey } from "@/lib/airdrop";
+import { formatAirdropPoints, type AirdropTaskKey } from "@/lib/airdrop";
 
 const CLAIM_AUTH_KEY = "wolfdex.airdrop.claim-auth.v1";
 
@@ -107,9 +107,13 @@ export function useAirdropTasks(
           return;
         }
 
-        const points = airdropPointsFor(taskKey);
         if (result.status === "claimed") {
-          toast.success(`Transaction verified — +${points} point${points === 1 ? "" : "s"}`);
+          const boosted = result.multiplier > 1;
+          toast.success(
+            `Transaction verified — +${formatAirdropPoints(result.points)} point${
+              result.points === 1 ? "" : "s"
+            }${boosted ? ` (${result.multiplier}× OG Passport boost)` : ""}`,
+          );
         } else if (result.status === "already-claimed") {
           toast.info("Already claimed today");
         } else if (result.status === "not-verified") {

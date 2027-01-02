@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Flame, TrendingUp } from "lucide-react";
+import { Check, Copy, Crown, ExternalLink, Flame, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
+import { formatAirdropPoints } from "@/lib/airdrop";
 import type { AirdropLeaderboardEntry } from "@/lib/airdrop.functions";
 import { openWalletModal } from "@/lib/openWallet";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
@@ -10,11 +11,19 @@ interface MyRankCardProps {
   wallet: string | null;
   entry: AirdropLeaderboardEntry | null;
   participants: number;
+  multiplier: number;
   loading: boolean;
   unavailable: boolean;
 }
 
-export function MyRankCard({ wallet, entry, participants, loading, unavailable }: MyRankCardProps) {
+export function MyRankCard({
+  wallet,
+  entry,
+  participants,
+  multiplier,
+  loading,
+  unavailable,
+}: MyRankCardProps) {
   const [copied, setCopied] = useState(false);
 
   if (!wallet) {
@@ -84,12 +93,20 @@ export function MyRankCard({ wallet, entry, participants, loading, unavailable }
                 </span>
               ) : null}
             </p>
-            <p className="mt-1 font-mono text-xs text-muted-foreground">{shortAddress(wallet)}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+              {shortAddress(wallet)}
+              {multiplier > 1 ? (
+                <span className="inline-flex items-center gap-0.5 rounded-md border border-wolf-gold/40 bg-wolf-gold/10 px-1.5 py-0.5 font-sans text-[10px] font-bold text-wolf-gold">
+                  <Crown aria-hidden="true" className="size-3" />
+                  OG {multiplier}×
+                </span>
+              ) : null}
+            </p>
           </div>
         </div>
 
         <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4 sm:border-l sm:border-wolf-border/30 sm:pl-6">
-          <Stat label="Points" value={entry?.totalPoints ?? "—"} />
+          <Stat label="Points" value={entry ? formatAirdropPoints(entry.totalPoints) : "—"} />
           <Stat label="Active days" value={entry?.activeDays ?? "—"} />
           <Stat
             label="Streak"
@@ -106,7 +123,7 @@ export function MyRankCard({ wallet, entry, participants, loading, unavailable }
               )
             }
           />
-          <Stat label="Today" value={entry ? `+${entry.todayPoints}` : "—"} />
+          <Stat label="Today" value={entry ? `+${formatAirdropPoints(entry.todayPoints)}` : "—"} />
         </div>
       </div>
 
@@ -131,12 +148,13 @@ export function MyRankCard({ wallet, entry, participants, loading, unavailable }
                 <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                   <TrendingUp aria-hidden="true" className="size-3.5 text-wolf-pink" />
                   <span>
-                    <span className="font-bold text-foreground">{gap}</span>{" "}
+                    <span className="font-bold text-foreground">{formatAirdropPoints(gap)}</span>{" "}
                     {gap === 1 ? "point" : "points"} to overtake #{entry.rank - 1}
                   </span>
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  {entry.totalPoints} / {entry.pointsAhead}
+                  {formatAirdropPoints(entry.totalPoints)} /{" "}
+                  {entry.pointsAhead !== null ? formatAirdropPoints(entry.pointsAhead) : "—"}
                 </span>
               </div>
               <div

@@ -1,6 +1,10 @@
-import { BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, BadgeCheck, Check, Crown, ShieldCheck, Sparkles } from "lucide-react";
 import { useDexContext } from "@/context/DexContext";
+import { useAirdropRealtime } from "@/hooks/useAirdropRealtime";
 import { useNftMint } from "@/hooks/useNftMint";
+import { useOgPassportStatus } from "@/hooks/useOgPassportStatus";
+import { OG_PASSPORT_POINT_MULTIPLIER } from "@/lib/ogPassport";
 import NftMintPanel from "./nft/NftMintPanel";
 
 const PASSPORT_IMAGE =
@@ -13,9 +17,8 @@ function formatCount(value: string) {
 
 const benefits = [
   {
-    title: "Enhanced airdrop",
-    description:
-      "Earn larger airdrop allocations and point multipliers across various DeFi activities on the LITVM mainnet.",
+    title: `${OG_PASSPORT_POINT_MULTIPLIER}× airdrop points`,
+    description: `Holders earn a ${OG_PASSPORT_POINT_MULTIPLIER}× multiplier on every verified airdrop task — applied automatically to past and future points, and updated live on the leaderboard.`,
   },
   {
     title: "Verified OG status",
@@ -26,6 +29,9 @@ const benefits = [
 export default function NftView() {
   const { wallet } = useDexContext();
   const { state, isLoading, isError, isMinting, mint } = useNftMint();
+  const verifyHolderOnchain = Boolean(state?.walletBalance && Number(state.walletBalance) > 0);
+  const ogStatus = useOgPassportStatus(wallet.address, verifyHolderOnchain);
+  useAirdropRealtime();
 
   return (
     <section
@@ -121,6 +127,39 @@ export default function NftView() {
             address={wallet.address}
             onMint={mint}
           />
+
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-wolf-gold/35 bg-wolf-gold/[0.07] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-wolf-gold/40 bg-wolf-gold/10 text-wolf-gold">
+                {ogStatus.isHolder ? (
+                  <BadgeCheck aria-hidden="true" className="size-5" />
+                ) : (
+                  <Crown aria-hidden="true" className="size-5" />
+                )}
+              </span>
+              <div>
+                <p className="text-sm font-bold text-foreground">
+                  {ogStatus.isHolder
+                    ? `OG Passport holder — ${ogStatus.multiplier}× airdrop boost active`
+                    : `Holders earn a ${OG_PASSPORT_POINT_MULTIPLIER}× airdrop point multiplier`}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  {ogStatus.isHolder
+                    ? "Your verified airdrop tasks and lifetime total are boosted automatically in real time."
+                    : ogStatus.holderCount > 0
+                      ? `${ogStatus.holderCount} ${ogStatus.holderCount === 1 ? "wallet" : "wallets"} already boost their airdrop points. Mint your passport to join them.`
+                      : "Mint your passport to boost every airdrop point."}
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/airdrop"
+              className="wolf-focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-wolf-gold/40 bg-wolf-gold/10 px-4 py-2 text-xs font-bold text-wolf-gold transition-colors hover:bg-wolf-gold/20"
+            >
+              View airdrop
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          </div>
         </div>
       </div>
 

@@ -1,13 +1,16 @@
 import { useCallback, useState } from "react";
-import useSWR from "swr";
+import useSWR, { mutate as mutateSWR } from "swr";
 import { ethers } from "ethers";
 import { toast } from "sonner";
 import { useDexContext } from "@/context/DexContext";
 import { CHAIN_CONFIG } from "@/config/contracts";
 import { NFT_CHAIN, NFT_CONTRACT_ADDRESS, NFT_TOKEN_ID } from "@/config/nft";
 import { NFT_ABI } from "@/config/nftAbi";
+import { AIRDROP_LEADERBOARD_KEY } from "@/hooks/useAirdropLeaderboard";
+import { OG_PASSPORT_STATUS_KEY } from "@/hooks/useOgPassportStatus";
 import { getWalletProvider, setChainSyncSuspended } from "@/hooks/useWallet";
 import { openWalletModal } from "@/lib/openWallet";
+import { recordOgPassportMint } from "@/lib/ogPassport.functions";
 import {
   buildPublicClaimRequest,
   checkMintEligibility,
@@ -96,124 +99,153 @@ export function useNftMint() {
     },
   );
 
-  const mint = useCallback(async (quantity = 1) => {
-    if (isMinting) return;
+  const mint = useCallback(
+    async (quantity = 1) => {
+      if (isMinting) return;
 
-    const requestedQuantity = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
+      const requestedQuantity = Number.isFinite(quantity) ? Math.max(1, Math.floor(quantity)) : 1;
 
-    if (!wallet.isConnected || !wallet.address || !wallet.walletType) {
-      toast.info("Connect your wallet to mint the WolfDex OG Passport");
-      openWalletModal();
-      return;
-    }
+      if (!wallet.isConnected || !wallet.address || !wallet.walletType) {
+        toast.info("Connect your wallet to mint the WolfDex OG Passport");
+        openWalletModal();
+        return;
+      }
 
-    const ethereum = getWalletProvider(wallet.walletType) as InjectedEthereum | null;
-    if (!ethereum) {
-      toast.error("Wallet not detected", {
-        description: "Reconnect your wallet from the header, then try minting again.",
-      });
-      return;
-    }
+      const ethereum = getWalletProvider(wallet.walletType) as InjectedEthereum | null;
+      if (!ethereum) {
+        toast.error("Wallet not detected", {
+          description: "Reconnect your wallet from the header, then try minting again.",
+        });
+        return;
+      }
 
-    setIsMinting(true);
-    setChainSyncSuspended(true);
-    const toastId = toast.loading("Switching to Base…", {
-      description: "Approve the network switch in your wallet.",
-    });
-
-    try {
-      await switchWalletTo(ethereum, BASE_CHAIN);
-      toast.loading("Preparing mint…", {
-        id: toastId,
-        description: "Confirm the transaction in your wallet.",
+      setIsMinting(true);
+      setChainSyncSuspended(true);
+      const toastId = toast.loading("Switching to Base…", {
+        description: "Approve the network switch in your wallet.",
       });
 
-      const provider = new ethers.providers.Web3Provider(ethereum);
-      const signer = provider.getSigner();
-      const claimer = await signer.getAddress();
-      const contract = new ethers.Contract(NFT_CONTRACT_ADDRESS, NFT_ABI, signer);
+      try {
+        await switchWalletTo(ethereum, BASE_CHAIN);
+        toast.loading("Preparing mint…", {
+          id: toastId,
+          description: "Confirm the transaction in your wallet.",
+        });
 
-      const conditionId = await contract.getActiveClaimConditionId(NFT_TOKEN_ID);
-      const condition = await contract.getClaimConditionById(NFT_TOKEN_ID, conditionId);
-      const alreadyClaimed = await contract.getSupplyClaimedByWallet(
-        NFT_TOKEN_ID,
-        conditionId,
-        claimer,
-      );
-      const balance = await contract.balanceOf(claimer, NFT_TOKEN_ID);
+        const provider = new ethers.providers.Web3Provider(ethereum);
+        const signer = provider.getSigner();
+        const claimer = await signer.getAddress();
+        const contract = new ethers.Contract(NFT_CONTRACT_ADDRESS, NFT_ABI, signer);
 
-      const eligibility = checkMintEligibility({
-        nowSeconds: Math.floor(Date.now() / 1000),
-        condition: {
-          startTimestamp: Number(condition.startTimestamp),
-          maxClaimableSupply: condition.maxClaimableSupply.toString(),
-          supplyClaimed: condition.supplyClaimed.toString(),
-          quantityLimitPerWallet: condition.quantityLimitPerWallet.toString(),
-          currency: condition.currency,
-          pricePerToken: condition.pricePerToken.toString(),
-        },
-        walletClaimed: alreadyClaimed.toString(),
-        walletBalance: balance.toString(),
-        quantity: requestedQuantity,
-      });
-      if (!eligibility.ok) throw new Error(eligibility.message);
+        const conditionId = await contract.getActiveClaimConditionId(NFT_TOKEN_ID);
+        const condition = await contract.getClaimConditionById(NFT_TOKEN_ID, conditionId);
+        const alreadyClaimed = await contract.getSupplyClaimedByWallet(
+          NFT_TOKEN_ID,
+          conditionId,
+          claimer,
+        );
+        const balance = await contract.balanceOf(claimer, NFT_TOKEN_ID);
 
-      const request = buildPublicClaimRequest(
-        claimer,
-        {
-          currency: condition.currency,
-          pricePerToken: condition.pricePerToken.toString(),
-        },
-        requestedQuantity,
-      );
+        const eligibility = checkMintEligibility({
+          nowSeconds: Math.floor(Date.now() / 1000),
+          condition: {
+            startTimestamp: Number(condition.startTimestamp),
+            maxClaimableSupply: condition.maxClaimableSupply.toString(),
+            supplyClaimed: condition.supplyClaimed.toString(),
+            quantityLimitPerWallet: condition.quantityLimitPerWallet.toString(),
+            currency: condition.currency,
+            pricePerToken: condition.pricePerToken.toString(),
+          },
+          walletClaimed: alreadyClaimed.toString(),
+          walletBalance: balance.toString(),
+          quantity: requestedQuantity,
+        });
+        if (!eligibility.ok) throw new Error(eligibility.message);
 
-      const tx: ethers.ContractTransaction = await contract.claim(...request.args, {
-        value: request.value,
-      });
+        const request = buildPublicClaimRequest(
+          claimer,
+          {
+            currency: condition.currency,
+            pricePerToken: condition.pricePerToken.toString(),
+          },
+          requestedQuantity,
+        );
 
-      toast.loading("Mint submitted", {
-        id: toastId,
-        description: "Waiting for Base to confirm the transaction…",
-      });
+        const tx: ethers.ContractTransaction = await contract.claim(...request.args, {
+          value: request.value,
+        });
 
-      const receipt = await tx.wait();
-      if (receipt.status === 0) throw new Error("The mint transaction reverted on-chain.");
+        toast.loading("Mint submitted", {
+          id: toastId,
+          description: "Waiting for Base to confirm the transaction…",
+        });
 
-      toast.success("WolfDex OG Passport minted", {
-        id: toastId,
-        description:
+        const receipt = await tx.wait();
+        if (receipt.status === 0) throw new Error("The mint transaction reverted on-chain.");
+
+        toast.loading("Saving OG Passport boost…", {
+          id: toastId,
+          description: "Linking your passport to the 1.25× airdrop multiplier.",
+        });
+
+        // Server re-verifies the Base receipt and holder balance before saving.
+        const saved = await recordOgPassportMint({
+          data: { wallet: claimer, txHash: receipt.transactionHash },
+        }).catch(() => ({
+          status: "unavailable" as const,
+          message: "Could not save the holder boost right now.",
+        }));
+        const boostSaved = saved.status === "recorded" || saved.status === "already-holder";
+        if (boostSaved) {
+          void mutateSWR(
+            (key) =>
+              Array.isArray(key) &&
+              (key[0] === OG_PASSPORT_STATUS_KEY || key[0] === AIRDROP_LEADERBOARD_KEY),
+          );
+        }
+
+        const mintedText =
           requestedQuantity > 1
             ? `Your ${requestedQuantity} passports are now in your wallet on Base.`
-            : "Your passport is now in your wallet on Base.",
-        action: {
-          label: "View TX",
-          onClick: () =>
-            window.open(
-              `${NFT_CHAIN.blockExplorer}/tx/${receipt.transactionHash}`,
-              "_blank",
-              "noopener,noreferrer",
-            ),
-        },
-      });
-    } catch (error) {
-      toast.error("Mint failed", {
-        id: toastId,
-        description: describeNftMintError(error),
-      });
-    } finally {
-      let returnedToLitvm = false;
-      try {
-        await switchWalletTo(ethereum, LITVM_CHAIN);
-        returnedToLitvm = true;
-      } catch {
-        /* wallet declined switching back — keep going */
+            : "Your passport is now in your wallet on Base.";
+        const boostText = boostSaved
+          ? " Your 1.25× airdrop point boost is active."
+          : " Your 1.25× airdrop boost will sync automatically shortly.";
+
+        toast.success("WolfDex OG Passport minted", {
+          id: toastId,
+          description: `${mintedText}${boostText}`,
+          action: {
+            label: "View TX",
+            onClick: () =>
+              window.open(
+                `${NFT_CHAIN.blockExplorer}/tx/${receipt.transactionHash}`,
+                "_blank",
+                "noopener,noreferrer",
+              ),
+          },
+        });
+      } catch (error) {
+        toast.error("Mint failed", {
+          id: toastId,
+          description: describeNftMintError(error),
+        });
+      } finally {
+        let returnedToLitvm = false;
+        try {
+          await switchWalletTo(ethereum, LITVM_CHAIN);
+          returnedToLitvm = true;
+        } catch {
+          /* wallet declined switching back — keep going */
+        }
+        setChainSyncSuspended(false);
+        if (returnedToLitvm) wallet.connect(wallet.walletType).catch(() => {});
+        await swr.mutate();
+        setIsMinting(false);
       }
-      setChainSyncSuspended(false);
-      if (returnedToLitvm) wallet.connect(wallet.walletType).catch(() => {});
-      await swr.mutate();
-      setIsMinting(false);
-    }
-  }, [isMinting, wallet, swr]);
+    },
+    [isMinting, wallet, swr],
+  );
 
   return {
     state: swr.data,

@@ -11,6 +11,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import { formatAirdropPoints } from "@/lib/airdrop";
 import type { AirdropLeaderboardEntry, AirdropLeaderboardResult } from "@/lib/airdrop.functions";
 import { WolfSkeleton } from "../ui/WolfSkeleton";
 import { MyRankCard } from "./MyRankCard";
@@ -24,6 +25,8 @@ interface AirdropLeaderboardProps {
   loading: boolean;
   refreshing: boolean;
   unavailable: boolean;
+  live: boolean;
+  myMultiplier: number;
   onRefresh: () => void;
 }
 
@@ -63,6 +66,8 @@ export function AirdropLeaderboard({
   loading,
   refreshing,
   unavailable,
+  live,
+  myMultiplier,
   onRefresh,
 }: AirdropLeaderboardProps) {
   const [query, setQuery] = useState("");
@@ -97,10 +102,22 @@ export function AirdropLeaderboard({
             Who leads <span className="wolf-gradient-text-animated">the pack</span>
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Ranked by lifetime verified points, then active days.
+            Ranked by lifetime verified points (OG Passport 1.25× boost included), then active days.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {live ? (
+            <span
+              title="Leaderboard updates in real time"
+              className="inline-flex items-center gap-2 rounded-full border border-wolf-green/40 bg-wolf-green/10 px-3 py-1.5 text-xs font-semibold text-wolf-green"
+            >
+              <span className="relative flex size-2" aria-hidden="true">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-wolf-green opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-wolf-green" />
+              </span>
+              Live
+            </span>
+          ) : null}
           {board ? (
             <span className="inline-flex items-center gap-2 rounded-full border border-wolf-border/40 bg-wolf-surface/50 px-3 py-1.5 text-xs text-muted-foreground">
               <span className="relative flex size-2" aria-hidden="true">
@@ -137,16 +154,18 @@ export function AirdropLeaderboard({
         wallet={me}
         entry={board?.me ?? null}
         participants={board?.participants ?? 0}
+        multiplier={myMultiplier}
         loading={loading}
         unavailable={unavailable}
       />
 
       {board?.stats ? (
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
           <GlobalStat label="Hunters" value={board.stats.participants.toLocaleString()} />
+          <GlobalStat label="OG holders" value={board.stats.holders.toLocaleString()} />
           <GlobalStat label="Claims today" value={board.stats.claimsToday.toLocaleString()} />
           <GlobalStat label="Total claims" value={board.stats.totalClaims.toLocaleString()} />
-          <GlobalStat label="Total points" value={board.stats.totalPoints.toLocaleString()} />
+          <GlobalStat label="Total points" value={formatAirdropPoints(board.stats.totalPoints)} />
         </div>
       ) : null}
 
@@ -334,9 +353,20 @@ function PodiumSlot({
         <p
           className={`mt-2 font-black tabular-nums leading-none ${isAlpha ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"}`}
         >
-          {entry ? entry.totalPoints : 0}
+          {entry ? formatAirdropPoints(entry.totalPoints) : 0}
         </p>
-        <p className="mt-1 text-[11px] text-muted-foreground">points</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          points
+          {entry && entry.multiplier > 1 ? (
+            <span
+              title="OG Passport holder boost"
+              className="ml-1.5 inline-flex items-center gap-0.5 rounded-md border border-wolf-gold/40 bg-wolf-gold/10 px-1 py-0.5 font-bold text-wolf-gold"
+            >
+              <Crown aria-hidden="true" className="size-2.5" />
+              {entry.multiplier}×
+            </span>
+          ) : null}
+        </p>
         {entry ? (
           <div className="mt-2 hidden flex-wrap items-center justify-center gap-2 text-[11px] text-muted-foreground sm:inline-flex">
             <span className="inline-flex items-center gap-1">
@@ -387,6 +417,15 @@ function LeaderboardRow({
         <span className="truncate font-mono text-sm text-foreground">
           {shortAddress(entry.wallet)}
         </span>
+        {entry.multiplier > 1 ? (
+          <span
+            title="OG Passport holder boost"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-wolf-gold/40 bg-wolf-gold/10 px-1.5 py-0.5 text-[10px] font-bold text-wolf-gold"
+          >
+            <Crown aria-hidden="true" className="size-2.5" />
+            {entry.multiplier}×
+          </span>
+        ) : null}
         {isMe ? (
           <span className="shrink-0 rounded-md bg-wolf-pink px-1.5 py-0.5 text-[10px] font-bold text-wolf-dark">
             You
@@ -409,10 +448,10 @@ function LeaderboardRow({
         {entry.activeDays}
       </span>
       <span className="hidden text-right text-sm tabular-nums text-muted-foreground sm:block">
-        {entry.todayPoints > 0 ? `+${entry.todayPoints}` : "—"}
+        {entry.todayPoints > 0 ? `+${formatAirdropPoints(entry.todayPoints)}` : "—"}
       </span>
       <span className="text-right text-sm font-bold tabular-nums text-foreground">
-        {entry.totalPoints}
+        {formatAirdropPoints(entry.totalPoints)}
       </span>
     </motion.li>
   );

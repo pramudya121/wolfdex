@@ -8,6 +8,7 @@ import {
   todayUtcDate,
   type AirdropTaskKey,
 } from "@/lib/airdrop";
+import { applyOgMultiplier } from "@/lib/ogPassport";
 import { isSameOriginRequest } from "@/lib/launchpad/community";
 import { verifyWalletAuthorization } from "@/lib/walletAuthorization";
 
@@ -35,6 +36,8 @@ export interface AirdropLeaderboardEntry {
   lastClaimAt: string;
   /** Total points of the wallet ranked directly above, if any. */
   pointsAhead: number | null;
+  /** Active airdrop multiplier (1.25 for OG Passport holders, 1 otherwise). */
+  multiplier: number;
 }
 
 export interface AirdropStats {
@@ -42,6 +45,8 @@ export interface AirdropStats {
   totalClaims: number;
   totalPoints: number;
   claimsToday: number;
+  /** Wallets currently holding the OG Passport and boosting points. */
+  holders: number;
 }
 
 export interface AirdropClaimProof {
@@ -70,6 +75,8 @@ export type AirdropLeaderboardResult =
       myRecentDays: AirdropDaySummary[];
       participants: number;
       stats: AirdropStats;
+      /** Multiplier applied to the connected wallet (1.25 for OG Passport holders). */
+      myMultiplier: number;
       updatedAt: string;
     }
   | { status: "unavailable" };
@@ -83,8 +90,20 @@ export type AirdropEligibilityResult =
   | { status: "unavailable" };
 
 export type AirdropClaimResult =
-  | { status: "claimed"; points: number; txHash: string }
-  | { status: "already-claimed"; points: number; txHash?: string }
+  | {
+      status: "claimed";
+      points: number;
+      basePoints: number;
+      multiplier: number;
+      txHash: string;
+    }
+  | {
+      status: "already-claimed";
+      points: number;
+      basePoints: number;
+      multiplier: number;
+      txHash?: string;
+    }
   | { status: "unauthorized" | "unavailable" | "not-verified"; message: string };
 
 interface LeaderboardRow {
@@ -97,6 +116,7 @@ interface LeaderboardRow {
   last_claim_at: string;
   points_ahead: number | string | null;
   participants: number | string;
+  multiplier: number | string;
 }
 
 interface StatsRow {
@@ -104,6 +124,7 @@ interface StatsRow {
   total_claims: number | string;
   total_points: number | string;
   claims_today: number | string;
+  holders: number | string;
 }
 
 const walletSchema = z
@@ -137,6 +158,7 @@ function toEntry(row: LeaderboardRow): AirdropLeaderboardEntry {
     streakDays: Number(row.streak_days ?? 0),
     lastClaimAt: row.last_claim_at,
     pointsAhead: row.points_ahead === null ? null : Number(row.points_ahead),
+    multiplier: Number(row.multiplier ?? 1) || 1,
   };
 }
 
@@ -161,9 +183,12 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
       const recentDays = buildRecentUtcDays(RECENT_HISTORY_DAYS, today);
       const earliestDay = recentDays[0] ?? today;
 
-      const [board, statsRes, recent] = await Promise.all([
+      const [board, statsRes, recent, holderRes] = await Promise.all([
         supabaseAdmin
-          .rpc("airdrop_leaderboard", { p_limit: LEADERBOARD_LIMIT, p_wallet: data.wallet })
+          .rpc("airdrop_leaderboard", {
+            p_limit: LEADERBOARD_LIMIT,
+            p_wallet: data.wallet ?? undefined,
+          })
           .abortSignal(signal),
         supabaseAdmin.rpc("airdrop_stats").abortSignal(signal),
         data.wallet
@@ -185,10 +210,19 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
               }[],
               error: null,
             }),
+        data.wallet
+          ? supabaseAdmin
+              .from("og_passport_holders")
+              .select("multiplier")
+              .eq("wallet", data.wallet)
+              .abortSignal(signal)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
       if (board.error) throw board.error;
       if (statsRes.error) throw statsRes.error;
       if (recent.error) throw recent.error;
+      if (holderRes.error) throw holderRes.error;
 
       const rows = ((board.data ?? []) as LeaderboardRow[]).map(toEntry);
       const participants = Number((board.data as LeaderboardRow[] | null)?.[0]?.participants ?? 0);
@@ -198,7 +232,11 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
         totalClaims: Number(statsRow?.total_claims ?? 0),
         totalPoints: Number(statsRow?.total_points ?? 0),
         claimsToday: Number(statsRow?.claims_today ?? 0),
+        holders: Number(statsRow?.holders ?? 0),
       };
+      const holderMultiplier = Number(holderRes.data?.multiplier ?? 1);
+      const myMultiplier =
+        Number.isFinite(holderMultiplier) && holderMultiplier > 0 ? holderMultiplier : 1;
       const me = data.wallet ? (rows.find((row) => row.wallet === data.wallet) ?? null) : null;
 
       const allRecentClaims: AirdropClaimProof[] = [];
@@ -207,7 +245,7 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
         allRecentClaims.push({
           taskKey: row.task_key,
           day: row.day,
-          points: Number(row.points),
+          points: applyOgMultiplier(Number(row.points), myMultiplier),
           txHash: row.tx_hash,
           createdAt: row.created_at,
         });
@@ -241,6 +279,7 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
         myRecentDays,
         participants,
         stats,
+        myMultiplier,
         updatedAt: new Date().toISOString(),
       };
     } catch (error) {
@@ -320,22 +359,42 @@ export const claimAirdropTask = createServerFn({ method: "POST" })
       return { status: "unauthorized", message: "Wallet signature is invalid or expired." };
     }
 
-    const points = airdropPointsFor(data.taskKey);
+    const basePoints = airdropPointsFor(data.taskKey);
     const wallet = signer.toLowerCase();
     const day = todayUtcDate();
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const todayClaims = await supabaseAdmin
-        .from("airdrop_completions")
-        .select("task_key, tx_hash")
-        .eq("wallet", wallet)
-        .eq("day", day)
-        .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+      const signal = AbortSignal.timeout(QUERY_TIMEOUT_MS);
+      const [todayClaims, holderRes] = await Promise.all([
+        supabaseAdmin
+          .from("airdrop_completions")
+          .select("task_key, tx_hash")
+          .eq("wallet", wallet)
+          .eq("day", day)
+          .abortSignal(signal),
+        supabaseAdmin
+          .from("og_passport_holders")
+          .select("multiplier")
+          .eq("wallet", wallet)
+          .abortSignal(signal)
+          .maybeSingle(),
+      ]);
       if (todayClaims.error) throw todayClaims.error;
+      if (holderRes.error) throw holderRes.error;
+
+      const rawMultiplier = Number(holderRes.data?.multiplier ?? 1);
+      const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
+      const points = applyOgMultiplier(basePoints, multiplier);
 
       const existing = (todayClaims.data ?? []).find((row) => row.task_key === data.taskKey);
       if (existing) {
-        return { status: "already-claimed", points, txHash: existing.tx_hash };
+        return {
+          status: "already-claimed",
+          points,
+          basePoints,
+          multiplier,
+          txHash: existing.tx_hash,
+        };
       }
 
       const usedTxHashes = new Set(
@@ -358,10 +417,12 @@ export const claimAirdropTask = createServerFn({ method: "POST" })
         };
       }
 
+      // Base points are stored; the holder multiplier is applied when totals are
+      // read so a new OG Passport boosts past and future claims consistently.
       const { data: inserted, error } = await supabaseAdmin
         .from("airdrop_completions")
         .upsert(
-          { wallet, day, task_key: data.taskKey, points, tx_hash: proof.txHash },
+          { wallet, day, task_key: data.taskKey, points: basePoints, tx_hash: proof.txHash },
           { onConflict: "wallet,day,task_key", ignoreDuplicates: true },
         )
         .select("task_key")
@@ -377,8 +438,8 @@ export const claimAirdropTask = createServerFn({ method: "POST" })
         throw error;
       }
       return inserted && inserted.length > 0
-        ? { status: "claimed", points, txHash: proof.txHash }
-        : { status: "already-claimed", points };
+        ? { status: "claimed", points, basePoints, multiplier, txHash: proof.txHash }
+        : { status: "already-claimed", points, basePoints, multiplier };
     } catch (error) {
       console.error("[airdrop] claim failed:", error instanceof Error ? error.message : error);
       return { status: "unavailable", message: "Leaderboard is offline right now." };
