@@ -172,7 +172,7 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export const getAirdropLeaderboard = createServerFn({ method: "GET" })
-  .inputValidator((input: { wallet?: string | null }) => ({
+  .validator((input: { wallet?: string | null }) => ({
     wallet: input?.wallet ? walletSchema.parse(input.wallet) : null,
   }))
   .handler(async ({ data }): Promise<AirdropLeaderboardResult> => {
@@ -297,7 +297,7 @@ export const getAirdropLeaderboard = createServerFn({ method: "GET" })
  * wallet signature and fresh server-side verification.
  */
 export const getAirdropEligibility = createServerFn({ method: "GET" })
-  .inputValidator((input: { wallet: string }) => ({
+  .validator((input: { wallet: string }) => ({
     wallet: walletSchema.parse(input.wallet),
   }))
   .handler(async ({ data }): Promise<AirdropEligibilityResult> => {
@@ -340,7 +340,7 @@ export const getAirdropEligibility = createServerFn({ method: "GET" })
   });
 
 export const claimAirdropTask = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => airdropClaimInputSchema.parse(input))
+  .validator((input: unknown) => airdropClaimInputSchema.parse(input))
   .handler(async ({ data }): Promise<AirdropClaimResult> => {
     const { getRequest } = await import("@tanstack/react-start/server");
     const request = getRequest();

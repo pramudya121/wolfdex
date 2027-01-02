@@ -68,7 +68,7 @@ interface NftPointsViewProps {
 export function NftPointsView({ live }: NftPointsViewProps) {
   const { wallet } = useDexContext();
   const address = wallet.address ?? null;
-  const ogStatus = useOgPassportStatus(address);
+  const ogStatus = useOgPassportStatus(address, Boolean(address));
   const checkingPassport = Boolean(address) && ogStatus.loading;
   const isHolder = Boolean(address) && ogStatus.isHolder;
   const points = useNftPoints(address, isHolder && !ogStatus.loading);
