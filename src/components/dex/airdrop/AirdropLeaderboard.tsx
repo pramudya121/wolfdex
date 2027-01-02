@@ -88,7 +88,7 @@ export function AirdropLeaderboard({
   const updatedLabel = board?.updatedAt ? formatUpdatedTime(board.updatedAt) : "";
 
   return (
-    <section aria-labelledby="leaderboard-heading" className="mt-14">
+    <section aria-labelledby="leaderboard-heading" className="mt-0">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-gold">
