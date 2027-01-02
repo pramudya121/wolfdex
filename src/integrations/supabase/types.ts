@@ -385,6 +385,29 @@ export type Database = {
           total_points: number
         }[]
       }
+      nft_points_leaderboard: {
+        Args: { p_limit?: number; p_wallet?: string }
+        Returns: {
+          days_held: number
+          holder_since: string
+          nfts: number
+          participants: number
+          points_ahead: number
+          points_per_day: number
+          rank_position: number
+          total_points: number
+          wallet: string
+        }[]
+      }
+      nft_points_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          holders: number
+          points_per_day: number
+          total_nfts: number
+          total_points: number
+        }[]
+      }
       get_launchpad_candles: {
         Args: {
           p_chain_id: number

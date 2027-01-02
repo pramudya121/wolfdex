@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { mutate } from "swr";
 import { supabase } from "@/integrations/supabase/client";
 import { AIRDROP_LEADERBOARD_KEY } from "@/hooks/useAirdropLeaderboard";
+import { NFT_POINTS_KEY } from "@/hooks/useNftPoints";
 import { OG_PASSPORT_STATUS_KEY } from "@/hooks/useOgPassportStatus";
 
 /**
@@ -30,7 +31,9 @@ export function useAirdropRealtime(enabled = true) {
             void mutate(
               (key) =>
                 Array.isArray(key) &&
-                (key[0] === AIRDROP_LEADERBOARD_KEY || key[0] === OG_PASSPORT_STATUS_KEY),
+                (key[0] === AIRDROP_LEADERBOARD_KEY ||
+                  key[0] === OG_PASSPORT_STATUS_KEY ||
+                  key[0] === NFT_POINTS_KEY),
             );
           },
         )
