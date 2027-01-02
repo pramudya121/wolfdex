@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Crown, Flame, ShieldCheck, Sparkles, Trophy } from "lucide-react";
 import { AIRDROP_DAILY_POINTS, AIRDROP_TASKS } from "@/lib/airdrop";
+import { OG_PASSPORT_POINT_MULTIPLIER, applyOgMultiplier } from "@/lib/ogPassport";
+
+const OG_DAILY_MAX = applyOgMultiplier(AIRDROP_DAILY_POINTS, OG_PASSPORT_POINT_MULTIPLIER);
 
 const RULES = [
   {
@@ -12,17 +15,17 @@ const RULES = [
   {
     icon: Flame,
     title: "Daily reset & active streaks",
-    description: `Tasks reset every day at 00:00 UTC for up to ${AIRDROP_DAILY_POINTS} points/day. Complete at least one verified task each UTC day to keep your streak active.`,
+    description: `Tasks reset every day at 00:00 UTC for up to ${AIRDROP_DAILY_POINTS} base points/day (${OG_DAILY_MAX} with the OG Passport boost). Complete at least one verified task each UTC day to keep your streak active.`,
   },
   {
     icon: Trophy,
     title: "Leaderboard tie-breakers",
     description:
-      "Rankings sort by lifetime verified points first, then total active days, then earliest last claim timestamp, and finally wallet address.",
+      "Rankings sort by lifetime verified points first (OG Passport boost included), then total active days, then earliest last claim timestamp, and finally wallet address.",
   },
 ] as const;
 
-export function AirdropRules() {
+export function AirdropRules({ holderCount = 0 }: { holderCount?: number }) {
   return (
     <section aria-labelledby="airdrop-rules-heading" className="mt-14 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -68,18 +71,29 @@ export function AirdropRules() {
             <Crown aria-hidden="true" className="size-5" />
           </span>
           <div>
-            <h3 className="font-bold text-foreground">WolfDex OG Passport holders</h3>
+            <h3 className="font-bold text-foreground">
+              WolfDex OG Passport holders get {OG_PASSPORT_POINT_MULTIPLIER}× points
+            </h3>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
-              Holders of the official early-supporter NFT qualify for enhanced airdrop allocations
-              and point multipliers on the LitVM mainnet.
+              Holding the official early-supporter NFT applies a permanent{" "}
+              {OG_PASSPORT_POINT_MULTIPLIER}× multiplier to every airdrop point — past and future —
+              updated live on the leaderboard. Minting the passport links your wallet to the boost
+              automatically.
             </p>
+            {holderCount > 0 ? (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-wolf-gold/40 bg-wolf-gold/10 px-2.5 py-1 text-[11px] font-bold text-wolf-gold">
+                <Crown aria-hidden="true" className="size-3" />
+                {holderCount} OG {holderCount === 1 ? "Passport holder" : "Passport holders"}{" "}
+                boosting {OG_PASSPORT_POINT_MULTIPLIER}×
+              </p>
+            ) : null}
           </div>
         </div>
         <Link
           to="/nft"
           className="wolf-focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-wolf-gold/40 bg-wolf-gold/10 px-4 py-2.5 text-xs font-bold text-wolf-gold transition-colors hover:bg-wolf-gold/20"
         >
-          View OG Passport
+          Mint OG Passport
           <ArrowRight aria-hidden="true" className="size-3.5" />
         </Link>
       </div>

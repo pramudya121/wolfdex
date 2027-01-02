@@ -84,6 +84,12 @@ export function isAirdropTaskKey(value: string): value is AirdropTaskKey {
   return (AIRDROP_TASK_KEYS as readonly string[]).includes(value);
 }
 
+/** Formats boosted point totals, keeping at most two decimals (e.g. 2.5, 7.25). */
+export function formatAirdropPoints(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  return value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
 /** UTC day key (YYYY-MM-DD) that daily tasks reset on. */
 export function todayUtcDate(now = new Date()): string {
   return now.toISOString().slice(0, 10);

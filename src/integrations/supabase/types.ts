@@ -42,6 +42,37 @@ export type Database = {
         }
         Relationships: []
       }
+      airdrop_point_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          id: number
+          multiplier: number
+          points: number | null
+          task_key: string | null
+          wallet: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event_type: string
+          id?: never
+          multiplier?: number
+          points?: number | null
+          task_key?: string | null
+          wallet: string
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          id?: never
+          multiplier?: number
+          points?: number | null
+          task_key?: string | null
+          wallet?: string
+        }
+        Relationships: []
+      }
       launchpad_curve_trades: {
         Row: {
           account_address: string
@@ -203,6 +234,34 @@ export type Database = {
         }
         Relationships: []
       }
+      og_passport_holders: {
+        Row: {
+          created_at: string
+          multiplier: number
+          quantity: number
+          source: string
+          tx_hash: string | null
+          wallet: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          multiplier?: number
+          quantity?: number
+          source?: string
+          tx_hash?: string | null
+          wallet: string
+        }
+        Update: {
+          created_at?: string
+          multiplier?: number
+          quantity?: number
+          source?: string
+          tx_hash?: string | null
+          wallet?: string
+        }
+        Relationships: []
+      }
       pair_swap_events: {
         Row: {
           block_hash: string
@@ -306,6 +365,7 @@ export type Database = {
         Returns: {
           active_days: number
           last_claim_at: string
+          multiplier: number
           participants: number
           points_ahead: number
           rank_position: number
@@ -319,6 +379,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           claims_today: number
+          holders: number
           participants: number
           total_claims: number
           total_points: number

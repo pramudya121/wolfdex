@@ -5,6 +5,7 @@ import {
   ArrowLeftRight,
   Check,
   Clock,
+  Crown,
   Dices,
   Droplets,
   ExternalLink,
@@ -20,13 +21,16 @@ import {
   AIRDROP_DAILY_POINTS,
   AIRDROP_TASKS,
   explorerTxUrl,
+  formatAirdropPoints,
   todayUtcDate,
   type AirdropTaskKey,
 } from "@/lib/airdrop";
+import { OG_PASSPORT_POINT_MULTIPLIER, applyOgMultiplier } from "@/lib/ogPassport";
 import { useDexContext } from "@/context/DexContext";
 import { useAirdropTasks } from "@/hooks/useAirdropTasks";
 import { useAirdropLeaderboard } from "@/hooks/useAirdropLeaderboard";
 import { useAirdropEligibility } from "@/hooks/useAirdropEligibility";
+import { useAirdropRealtime } from "@/hooks/useAirdropRealtime";
 import { AirdropActivity } from "./airdrop/AirdropActivity";
 import { AirdropLeaderboard } from "./airdrop/AirdropLeaderboard";
 import { AirdropRules } from "./airdrop/AirdropRules";
@@ -71,7 +75,10 @@ export default function AirdropView() {
     Boolean(wallet.address && leaderboard.board && !leaderboard.unavailable),
   );
   const countdown = useUtcMidnightCountdown();
+  const { live } = useAirdropRealtime();
   const serverMe = leaderboard.board?.me ?? null;
+  const myMultiplier = leaderboard.board?.myMultiplier ?? 1;
+  const isOgHolder = myMultiplier > 1;
 
   // Only server-verified on-chain claims count.
   const todayClaimsByTask = useMemo(() => {
@@ -89,14 +96,18 @@ export default function AirdropView() {
   const readyCount = AIRDROP_TASKS.filter(
     (task) => !completedToday.has(task.key) && Boolean(eligibility.ready[task.key]),
   ).length;
-  const todayPoints = AIRDROP_TASKS.filter((task) => completedToday.has(task.key)).reduce(
-    (sum, task) => sum + task.points,
-    0,
+  const todayPoints = applyOgMultiplier(
+    AIRDROP_TASKS.filter((task) => completedToday.has(task.key)).reduce(
+      (sum, task) => sum + task.points,
+      0,
+    ),
+    myMultiplier,
   );
+  const dailyMaxPoints = applyOgMultiplier(AIRDROP_DAILY_POINTS, myMultiplier);
   const totalPoints = leaderboard.board ? (serverMe?.totalPoints ?? 0) : undefined;
   const activeDays = leaderboard.board ? (serverMe?.activeDays ?? 0) : undefined;
   const streakDays = leaderboard.board ? (serverMe?.streakDays ?? 0) : undefined;
-  const progressPct = Math.min(100, (todayPoints / AIRDROP_DAILY_POINTS) * 100);
+  const progressPct = Math.min(100, (todayPoints / dailyMaxPoints) * 100);
   const tasksLoading = Boolean(wallet.address) && leaderboard.loading;
 
   return (
@@ -104,16 +115,33 @@ export default function AirdropView() {
       <section className="wolf-card rounded-3xl p-6 sm:p-10">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
-            <p className="inline-flex items-center rounded-full border border-wolf-gold/40 bg-wolf-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-gold">
-              Airdrop · Daily Tasks
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="inline-flex items-center rounded-full border border-wolf-gold/40 bg-wolf-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-wolf-gold">
+                Airdrop · Daily Tasks
+              </p>
+              {isOgHolder ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-wolf-gold/50 bg-wolf-gold/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-wolf-gold">
+                  <Crown aria-hidden="true" className="size-3.5" />
+                  OG Passport · {myMultiplier}× boost active
+                </span>
+              ) : (
+                <Link
+                  to="/nft"
+                  className="wolf-focus-ring inline-flex items-center gap-1.5 rounded-full border border-wolf-border/50 bg-wolf-surface/60 px-3 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-wolf-gold/50 hover:text-wolf-gold"
+                >
+                  <Crown aria-hidden="true" className="size-3.5" />
+                  OG Passport holders earn {OG_PASSPORT_POINT_MULTIPLIER}×
+                </Link>
+              )}
+            </div>
             <h1 className="wolf-gradient-text mt-5 text-4xl font-black tracking-tight text-balance sm:text-5xl">
               Hunt every day. Stack points.
             </h1>
             <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted-foreground sm:text-base">
               Five on-chain tasks reset every day at 00:00 UTC. Complete them and verify your
-              transaction to earn up to {AIRDROP_DAILY_POINTS} points per day toward the WOLFDEX
-              airdrop.
+              transaction to earn up to {formatAirdropPoints(dailyMaxPoints)} points per day toward
+              the WOLFDEX airdrop
+              {isOgHolder ? " — your OG Passport boost is included." : "."}
             </p>
           </div>
 
@@ -129,17 +157,17 @@ export default function AirdropView() {
               </div>
               <div className="mt-2 flex items-end gap-2">
                 <span className="text-4xl font-black leading-none text-foreground">
-                  {todayPoints}
+                  {formatAirdropPoints(todayPoints)}
                 </span>
                 <span className="pb-1 text-sm font-semibold text-wolf-gold">
-                  / {AIRDROP_DAILY_POINTS} pts
+                  / {formatAirdropPoints(dailyMaxPoints)} pts
                 </span>
               </div>
               <div
                 role="progressbar"
                 aria-label="Daily points progress"
                 aria-valuemin={0}
-                aria-valuemax={AIRDROP_DAILY_POINTS}
+                aria-valuemax={dailyMaxPoints}
                 aria-valuenow={todayPoints}
                 className="mt-3 h-2 overflow-hidden rounded-full bg-wolf-border/40"
               >
@@ -155,7 +183,7 @@ export default function AirdropView() {
                 Total
               </div>
               <div className="mt-1 text-xl font-black tabular-nums text-foreground sm:text-2xl">
-                {totalPoints ?? "—"}
+                {totalPoints !== undefined ? formatAirdropPoints(totalPoints) : "—"}
               </div>
             </div>
 
@@ -273,6 +301,7 @@ export default function AirdropView() {
               const done = completedToday.has(task.key);
               const proofTx = todayClaimsByTask.get(task.key);
               const readyTx = !done ? eligibility.ready[task.key] : undefined;
+              const taskPoints = applyOgMultiplier(task.points, myMultiplier);
               const { icon: Icon, tile } = TASK_STYLES[task.key];
               return (
                 <motion.li
@@ -296,14 +325,25 @@ export default function AirdropView() {
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-semibold text-foreground">{task.label}</h3>
                           <span
+                            title={
+                              isOgHolder
+                                ? `Base +${task.points} × ${myMultiplier} OG Passport boost`
+                                : undefined
+                            }
                             className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
                               done
                                 ? "border-wolf-green/40 bg-wolf-green/10 text-wolf-green"
                                 : "border-wolf-gold/40 bg-wolf-gold/10 text-wolf-gold"
                             }`}
                           >
-                            +{task.points} {task.points === 1 ? "pt" : "pts"}
+                            +{formatAirdropPoints(taskPoints)} {taskPoints === 1 ? "pt" : "pts"}
                           </span>
+                          {isOgHolder ? (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-wolf-gold/40 bg-wolf-gold/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-wolf-gold">
+                              <Crown aria-hidden="true" className="size-3" />
+                              {myMultiplier}×
+                            </span>
+                          ) : null}
                           {done && proofTx ? (
                             <a
                               href={explorerTxUrl(proofTx)}
@@ -367,7 +407,10 @@ export default function AirdropView() {
           Complete each task on-chain first, then claim. We verify a successful user transaction
           from your wallet today on the block explorer before awarding points — admin calls are
           excluded, and one transaction proves one task. Tasks reset at 00:00 UTC; claimed points
-          stay in your total.
+          stay in your total.{" "}
+          {isOgHolder
+            ? `Your ${myMultiplier}× OG Passport boost is applied to every verified task and your lifetime total.`
+            : `WolfDex OG Passport holders earn a ${OG_PASSPORT_POINT_MULTIPLIER}× multiplier on every point.`}
         </p>
       </section>
 
@@ -376,6 +419,7 @@ export default function AirdropView() {
           today={leaderboard.board.today ?? todayUtcDate()}
           recentDays={leaderboard.board.myRecentDays}
           recentClaims={leaderboard.board.myRecentClaims}
+          dailyMaxPoints={dailyMaxPoints}
         />
       ) : null}
 
@@ -385,10 +429,12 @@ export default function AirdropView() {
         loading={leaderboard.loading}
         refreshing={leaderboard.refreshing}
         unavailable={leaderboard.unavailable}
+        live={live}
+        myMultiplier={myMultiplier}
         onRefresh={leaderboard.refresh}
       />
 
-      <AirdropRules />
+      <AirdropRules holderCount={leaderboard.board?.stats.holders ?? 0} />
     </div>
   );
 }
